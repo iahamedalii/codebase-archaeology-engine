@@ -1,0 +1,55 @@
+# Specification amendments register
+
+The files in `spec/` are an immutable baseline (ADR-0001). User decisions that refine, narrow, defer or complete them are mapped here. **Where an amendment and the original text disagree, the amendment applies.** Types: *Decides* (fills a gap the spec left open), *Refines* (adds detail within the original intent), *Narrows* (reduces the initial scope), *Defers* (postpones), *Clarifies*.
+
+Section references use the spec's own numbering ("Doc 03 s10.7" = Document 03 section 10.7).
+
+### AM-01 - Limited source-snippet persistence
+- **Decision / ADR:** D-010 / ADR-0003. **Type:** Decides + Refines + Narrows.
+- **Original text affected:** Doc 03 s15.2, s15.7, s17; Doc 04 s3.3 (persisted results - no source content listed), s7 (`/files/{id}` "bounded excerpts"); Doc 05 s9 ("source excerpts where permitted"); PRD FR-04 (source display), FR-11 (search over "repository content"), FR-13 (AI retrieval of source), section 15.6.
+- **Effective rule:** capped, redacted, analysis-scoped snippets are persisted; whole files are not; search covers metadata and snippets; file view is excerpt-based; AI context is built from persisted analysis and snippets.
+- **Downstream:** `source_snippets` schema; snippet-selection rules in Phase 7; privacy notice; secret filter; SI-11 narrowed.
+
+### AM-02 - Graph-projection status model
+- **Decision / ADR:** D-011 / ADR-0004. **Type:** Decides + Refines.
+- **Original text affected:** Doc 03 s10.7 (policy "must be explicit"), s11.5, s13; Doc 02 s8.4, s9.4 (job states stay as written); Doc 04 s9.2; Doc 05 s7 (partial/degraded/retryable states); PRD FR-02, NFR-03.
+- **Effective rule:** job lifecycle, core analysis status and graph-projection status are separate; degraded availability is a defined user-facing state; repair is free and does not re-parse.
+- **Downstream:** Phase 4 schema; repair job type; UI degraded states; findings computed without Neo4j.
+
+### AM-03 - Registration required; quotas
+- **Decision / ADR:** D-012, D-021 / ADR-0005. **Type:** Narrows + Decides + Defers. (Quota accounting rules in ADR-0005 clauses 7-17 are not final: P-016.)
+- **Original text affected:** PRD FR-16 (anonymous exploration), FR-19, section 15.14, section 15.16; Doc 03 s5 (anonymous public repository workflow), s6, s16, s19; Doc 04 s3.1 (anonymous sessions), s8 (authorization matrix, anonymous column); Doc 05 s5; PRD AC-17.
+- **Effective rule:** anonymous users cannot start analyses; there is no anonymous full analysis and no anonymous metadata-only preview (D-021); anonymous sessions, anonymous quotas and claim-to-account are deferred; a public landing page or a demo using pre-analyzed data may be considered later (not decided); default quota two new analyses per rolling 24 hours for registered free users (configurable); accounting rules are proposed in ADR-0005 and pending (P-016).
+- **Downstream:** sign-in required before analysis (Phase 3); quota ledger (Phase 4); consider sign-up abuse protection.
+
+### AM-04 - Retention, deletion and disconnect
+- **Decision / ADR:** D-013 / ADR-0006. **Type:** Decides.
+- **Original text affected:** Doc 03 s5.8, s17; Doc 04 s9.3; PRD section 10, section 15.17, NFR-06; Doc 07 s10 (privacy disclosure).
+- **Effective rule:** see ADR-0006 data inventory; disconnect does not delete analyses; deletion cascades across all stores and does not refund quota.
+- **Downstream:** cleanup/tombstone tables; sweeper; privacy notice; open question on deleting the Supabase identity with the account.
+
+### AM-05 - GitHub App installation ownership is mandatory
+- **Decision:** D-014. **Type:** Decides (security requirement).
+- **Original text affected:** Doc 03 s4.2; Doc 04 s10.2; Doc 07 s3.1, step 3.
+- **Effective rule:** a client-supplied installation ID is never trusted without server-side validation that the authenticated user is entitled to that installation. The mechanism is designed in a Phase 6 ADR (SI-12).
+
+### AM-06 - Hosting and Neo4j posture
+- **Decision:** D-015, D-016. **Type:** Defers + Clarifies.
+- **Original text affected:** Doc 07 step 9 and PRD section 11 (provisional deployment topology); Doc 02 s16.2; Doc 06 Phase 2 and Phase 5 deployment aspects; Doc 07 step 6.
+- **Effective rule:** the Vercel/Render/Supabase/Aura/Redis topology is a target, not a commitment. No paid hosting is approved. Local development infrastructure is used where appropriate. Phase 2 may deploy frontend and API on free tiers only; the worker is deployed only after a cost decision. Neo4j and the separate worker stay.
+
+### AM-07 - Icon library
+- **Decision:** D-017. **Type:** Clarifies.
+- **Original text affected:** PRD section 11 and Doc 02 s4.1 (shadcn/ui "where appropriate") versus Doc 05 s2 (no Lucide icons).
+- **Effective rule:** the Design Constitution stands; the implementation uses a compatible icon approach, recorded in a Phase 1 ADR.
+
+### AM-08 - Development platform
+- **Decision:** D-007. **Type:** Clarifies.
+- **Original text affected:** Doc 07 step 1 and step 8; Doc 02 s16.1.
+- **Effective rule:** primary developer OS is Windows 11; scripts and setup instructions must work on Windows (no bash-only tooling); Docker availability is verified before Compose is relied on.
+
+### AM-09 - Delivery workflow: ZIP without `.git`, user-owned Git
+- **Decision / ADR:** D-019, D-020 / ADR-0002. **Type:** Clarifies + Refines.
+- **Original text affected:** audit addendum s5 (complete repository delivered as one downloadable archive) and s6 (workspace verification); Doc 08 s4.1 (the builder inspects "Git status/history" before each phase) and s12; Project Instructions s4; Doc 07 s5 (local runbook).
+- **Effective rule:** the archive is the complete project without `.git` and without credentials, with a per-file manifest. The user owns every Git operation. Inspection of Git status and history is replaced by snapshot verification (`scripts/snapshot.py verify`), the tracking documents, and Git output the user pastes when needed.
+- **Downstream:** each phase report lists removed files and suggested commit messages; Python (3.9+) is a Phase 1 prerequisite on the user's machine for the snapshot script.

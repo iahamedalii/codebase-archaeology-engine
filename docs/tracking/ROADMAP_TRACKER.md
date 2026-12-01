@@ -1,0 +1,139 @@
+# Roadmap tracker
+
+Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-01 (consolidation).
+
+**Current phase: 0 - consolidated on 2026-12-01 (ADR-0001 approved; ZIP-based workflow adopted). Everything the builder can do is done; waiting for your explicit approval. The gate is not passed until you approve. Open items P-016, P-017, P-018 do not block Phase 1.**
+
+| Phase | Name | Status |
+|---|---|---|
+| 0 | Repository and decision baseline | IMPLEMENTED - ready for your approval |
+| 1 | Local skeleton and reproducibility | NOT STARTED |
+| 2 | Early deployment and CI/CD groundwork | NOT STARTED |
+| 3 | Authentication and account boundary | NOT STARTED |
+| 4 | PostgreSQL data foundations | NOT STARTED |
+| 5 | Background jobs and worker lifecycle | NOT STARTED |
+| 6 | Repository acquisition | NOT STARTED |
+| 7 | Analysis engine foundations | NOT STARTED |
+| 8 | Persisted analysis and graph projection | NOT STARTED |
+| 9 | Core workspace UI | NOT STARTED |
+| 10 | Graph, search and navigation | NOT STARTED |
+| 11 | Findings, architecture and history | NOT STARTED |
+| 12 | AI assistant | NOT STARTED |
+| 13 | QA and security hardening | NOT STARTED |
+| 14 | Release, deployment and portfolio | NOT STARTED |
+
+Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minimal DB baseline) and SI-19 (where dependency graph, reverse dependencies and history are split across phases).
+
+---
+
+## Phase 0 - Repository and decision baseline
+
+**Scope (Doc 06 s3):** confirm repository name, license, README scaffold; commit the specification and status file; folder structure, ADR template, progress/decision log, issue/task conventions; confirm languages and scope; confirm providers after pricing/limit verification.
+**Gate:** the user can identify the source of truth, project scope, how phase progress is recorded and what is not in scope.
+
+| Task | Description | Status | Evidence / blocker |
+|---|---|---|---|
+| P0-T01 | Read and cross-reference all ten spec documents; record conflicts, gaps and risks | IMPLEMENTED | `SPEC_ISSUES_REGISTER.md` (20 entries; 12 decided/resolved/narrowed, the rest open or deferred and documented) |
+| P0-T02 | Verify the builder's actual workspace capabilities | VERIFIED | TE-001; `../setup/WORKSPACE_CAPABILITIES.md` |
+| P0-T03 | Repository skeleton, ignore/attributes/editorconfig files, README, docs index, AGENTS.md | VERIFIED | TE-002, TE-008 |
+| P0-T04 | Spec baseline with SHA-256 manifest | VERIFIED | TE-002, TE-003, TE-008 |
+| P0-T05 | ADR template, ADR-0001 to ADR-0006 | USER-VERIFIED (ADR-0001) / IMPLEMENTED (others) | ADR-0001 approved (D-018); ADR-0002 rewritten per D-019, wording review P-018; ADR-0003/0004/0006 accepted; ADR-0005 proposed (P-016) |
+| P0-T06 | Decision log and conventions | IMPLEMENTED | `../DECISION_LOG.md` (D-001..D-021), `../CONVENTIONS.md` |
+| P0-T07 | Tracking set: tracker, traceability, capability coverage, known issues, test evidence | VERIFIED | Requirement-ID completeness checked by script (TE-008) |
+| P0-T08 | Environment/provider checklist with pricing and limit verification | IMPLEMENTED (partial) | Render, Aura, Redis verified; Supabase, Vercel, Actions, xAI `DEFERRED` per SI-16 |
+| P0-T09 | Issue and PR templates | IMPLEMENTED | `.github/` (usable once you push; no builder action needed) |
+| P0-T10 | Phase 0 verification script and recorded runs | VERIFIED | TE-002, TE-003, TE-008 |
+| P0-T11 | Confirm languages and scope boundaries | USER-VERIFIED | D-004 reaffirmed 2026-12-01 |
+| P0-T12 | Confirm repository name, license, providers/cost posture | USER-VERIFIED | D-005, D-006, D-015, D-016 |
+| P0-T13 | Final complete ZIP without `.git`, checksum, extraction and verification | VERIFIED | TE-009, TE-010; delivery verification report |
+| P0-T14 | Phase 0 report | IMPLEMENTED | `phase-reports/PHASE_0_REPORT.md` |
+| P0-T15 | Incorporate approved decisions: ADR-0003..0006, amendments, decision log, SI states, traceability | IMPLEMENTED | TE-008 checks cross-references |
+| P0-T16 | Audit Git attribution (read-only) | N/A - superseded | D-019, D-020; TE-005 kept as historical evidence |
+| P0-T17 | Dry-run the attribution-correction procedure | N/A - superseded | D-019, D-020; TE-006 kept as historical evidence |
+| P0-T18 | Present ADR-0001 and ADR-0002 in full for review | IMPLEMENTED | Done; ADR-0001 approved (D-018) |
+| P0-T19 | Evaluate Phase 0 against its acceptance criteria | IMPLEMENTED | Phase 0 report, "Phase 0 gate evaluation" |
+| P0-T20 | Adopt the ZIP-based workflow: rewrite ADR-0002, conventions, AGENTS.md, status file, environment plan; AM-09 | IMPLEMENTED | D-019, D-020 |
+| P0-T21 | Snapshot tooling (`scripts/snapshot.py`: make, verify, changes) | VERIFIED | TE-009 |
+| P0-T22 | Compare ADR-0005 with the user's proposed quota policy; show differences; do not finalize | IMPLEMENTED | ADR-0005 sections C-E; P-016 open |
+
+**Phase 0 contains no application code.** Verification is by `scripts/verify_phase0.py` and by the user's review.
+
+---
+
+## Phase 1 - Local skeleton and reproducibility
+**Scope:** React/TypeScript/Vite/Tailwind skeleton with routing and design tokens; Flask application factory, config, `/api/v1`, health vs readiness, structured logging, error envelope; lint/format/type-check/test runners; `.env.example`; Docker/Compose groundwork; CI smoke workflow; README setup.
+**Gate:** a clean clone installs and runs from the documented steps; basic tests and lint pass; the user verifies locally.
+**Approved decisions to honor:** D-007 Windows-compatible scripts only (no bash-only tooling); D-017/SI-03 icon approach recorded in an ADR; Docker verified with the user before Compose is relied on; delivered ZIPs exclude `.git` and secrets (D-019); Python 3.9+ is needed on your machine for `scripts/snapshot.py`; you provide the latest snapshot at phase start.
+**Needs from the user:** P-005 (OS, Docker). **Watch:** SI-03 (shadcn/ui vs the no-Lucide rule), SI-17.
+
+## Phase 2 - Early deployment and CI/CD
+**Scope:** deploy minimal frontend + API; environments/secrets; CI for lint/type/test/build; manual deploy trigger.
+**Gate:** deployed frontend/API reachable, config safe, deployment documented, CI runs on changes; alternatives recorded and approved if a provider cannot meet a requirement.
+**Approved decisions to honor:** D-015 free tiers only, no paid subscription; deploy frontend and API only; record alternatives if a free tier cannot meet a requirement.
+**Needs from the user:** accounts for chosen hosts; P-006. **Watch:** SI-13.
+
+## Phase 3 - Authentication and account boundary
+**Scope:** Supabase Auth (Google + GitHub login), API token validation, local account mapping, `/users/me`, authorization helpers, login/logout UI.
+**Gate:** login/logout, expired/invalid token handling, cross-user tests, protected routes; GitHub login not presented as private-repo authorization.
+**Approved decisions to honor:** D-012/ADR-0005 sign-in required before any analysis feature; D-021 no anonymous analysis or preview; consider sign-up abuse protection; settle whether account deletion also deletes the Supabase identity (ADR-0006).
+**Needs from the user:** Supabase project and OAuth provider setup (guided). **Decision:** P-007 (SI-04).
+
+## Phase 4 - PostgreSQL data foundations
+**Scope:** SQLAlchemy models, Alembic, account/source/analysis/job skeleton, quota and dispatch intent, constraints/indexes, test DB.
+**Gate:** migrations from clean DB and forward upgrade verified; constraints and ownership queries tested.
+**Approved decisions to honor:** ADR-0003 `source_snippets`; ADR-0004 core and graph status fields; ADR-0005 `usage_events` ledger, idempotency keys, tier-keyed quota config (accounting rules pending, P-016); ADR-0006 cleanup/tombstone tables and cascading deletes.
+**Decisions:** P-008 (SI-06), P-009 (SI-07).
+
+## Phase 5 - Background jobs and worker lifecycle
+**Scope:** Redis/RQ, separate worker, durable job state, outbox/dispatch recovery, idempotent claim, status endpoint, cancel/retry/timeout/graceful shutdown.
+**Gate:** job queued/claimed/completed/failed/cancelled/duplicate-delivered/worker-crashed/recovered; user runs API and worker separately.
+**Approved decisions to honor:** ADR-0004 graph repair job (free of quota); ADR-0005 refund/charge rules per job outcome and concurrency limits; ADR-0006 cleanup jobs and sweeper.
+**Watch:** SI-13 (worker hosting cost), SI-15 (Redis free-tier limits).
+
+## Phase 6 - Repository acquisition
+**Scope:** public URL acquisition, GitHub App install flow and repository picker, revision resolution, bounded clone/history, temp workspace, inventory/exclusions, submodule/LFS detection, SSRF defenses, cleanup.
+**Gate:** controlled public/private/invalid repositories tested; commit recorded; exclusions and cleanup verified; no repository code executed.
+**Approved decisions to honor:** D-014/AM-05 installation ownership validation is mandatory (ADR at phase start); ADR-0006 clone cleanup and disconnect behavior; privacy notice before private repositories go live.
+**Decisions:** P-010, P-011, P-013 (SI-05, SI-08, SI-12). **Needs from the user:** GitHub App creation (guided).
+
+## Phase 7 - Analysis engine foundations
+**Scope:** parser verification (Tree-sitter candidate), adapters for the five languages, shared IR, file/module/symbol/import extraction, parse-error and coverage handling, fixtures.
+**Gate:** fixtures for symbols/imports/errors/unsupported syntax/coverage pass; support levels documented honestly.
+**Approved decisions to honor:** ADR-0003 snippet selection rules and secret redaction are defined here; they cannot be added later without re-analysis.
+
+## Phase 8 - Persisted analysis and graph projection
+**Scope:** persist results in PostgreSQL; Neo4j constraints and analysis-scoped projection; projection state, idempotent writes, validation, repair, deletion; bounded graph API.
+**Gate:** projection validates, retry does not duplicate, graph failure preserves PostgreSQL results, rebuild works, deletion removes projection.
+**Approved decisions to honor:** ADR-0004 status model and repair; ADR-0006 Neo4j namespace cleanup; D-016 graph budgets and capacity handling.
+**Needs from the user:** Neo4j instance (Aura or local) - this sandbox cannot run Neo4j (SI-17). **Watch:** SI-14, SI-05.
+
+## Phase 9 - Core workspace UI
+**Scope:** overview, structure, file detail, coverage, saved runs, job status/cancel/failed/partial states, typed API client, TanStack Query polling, Design Constitution.
+**Gate:** desktop and responsive layouts work; reopening is persisted; UI status matches API state; user verifies.
+**Approved decisions to honor:** ADR-0004 degraded and retryable UI states; Design Constitution unchanged (D-017).
+
+## Phase 10 - Graph, search and navigation
+**Scope:** graph library evaluation, bounded initial graph and expansion, filters, side panel, cross-navigation, search endpoint and safety.
+**Gate:** bounded graph, accessible list alternative, working filters/navigation, recorded performance tests.
+**Approved decisions to honor:** SI-11 narrowed: search covers metadata and persisted snippets; confirm at design.
+
+## Phase 11 - Findings, architecture and history
+**Scope:** cycle detection, potential-unused candidates, architecture grouping/boundaries, bounded history/evolution, metrics, finding reports.
+**Gate:** controlled repositories validate expected findings; dynamic/framework limitations documented; findings never presented as definitive.
+**Decisions:** P-012 (SI-09, SI-10).
+
+## Phase 12 - AI assistant
+**Scope:** provider abstraction, model decision gate and ADR, retrieval/context assembly, conversations, quotas/usage, citations, injection defenses, evaluation set, AI frontend (audit addendum s3).
+**Gate:** analysis-scoped, bounded, reference-validated, cost-metered, injection-tested, no arbitrary tools; model decision benchmarked and documented.
+**Approved decisions to honor:** ADR-0003 AI context from persisted analysis and snippets, with secret filtering before provider calls; privacy and provider-sharing disclosure.
+**Needs from the user:** xAI account/key (guided). Pricing/model facts to be verified then.
+
+## Phase 13 - QA and security hardening
+**Scope:** full test matrix, resource/performance, security, dependency scanning, accessibility, recovery/deletion tests, monitoring/health, environment hardening.
+**Gate:** no known critical blocker; issues have severity and disposition; user verifies the final test/deployment report.
+**Approved decisions to honor:** Test lists in ADR-0003 to ADR-0006 (caps, redaction, cascade deletion, quota concurrency, degraded graph).
+
+## Phase 14 - Release, deployment and portfolio
+**Scope:** production-ish topology, CI/CD, migrations, rollback/recovery runbook, smoke tests, genuine screenshots/recordings only, cost and provider review, complete repository archive.
+**Gate:** safe demonstration, complete docs, honest evidence and limitations, user approves release.
+**Approved decisions to honor:** D-015 cost and provider review; no paid resource without approval.
