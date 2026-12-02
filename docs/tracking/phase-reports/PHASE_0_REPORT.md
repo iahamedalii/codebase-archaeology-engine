@@ -1,90 +1,60 @@
-# Phase 0 report - Repository and decision baseline (consolidated 2026-12-01)
+# Phase 0 report - Repository and decision baseline (FINAL, approved 2026-12-01)
 
-Format: Document 08 section 11. This version replaces the earlier ones; nothing from Phase 0 was redone.
+Format: Document 08 section 11. This is the final report for Phase 0. It replaces the earlier versions.
 
 ## Phase and status
-- **Phase 0 - Repository and decision baseline. Status: complete on the builder's side, ready for your approval.** The gate is not passed until you approve explicitly. No application code exists. Phase 1 has not been started.
+- **Phase 0 - Repository and decision baseline. Status: COMPLETE and APPROVED by the user on 2026-12-01 (D-025).** No application code exists. **Phase 1 has not started** and will not start until the user has finished their own setup and instructs the builder explicitly.
 
-## What this consolidation changed
-| Item | Result |
+## Approval record
+| Item | Decision |
 |---|---|
-| ADR-0001 | **Approved** (D-018). Status set to Accepted. |
-| ADR-0002 | **Rewritten** for your new workflow (D-019): you own Git and GitHub; the builder delivers a complete ZIP without `.git` or secrets each phase; you provide the latest snapshot at each phase start. Wording is mine and unreviewed by you (P-018). |
-| P-014 (attribution correction) | **Closed as obsolete** (D-020): you will start a fresh local history under your identity, so there is no history to correct. D-009 is marked superseded. The seven sandbox commits authored as Claude are scratch and not delivered. |
-| P-015 (anonymous access) | **Closed** (D-021): registration required; no anonymous full analysis and no metadata-only preview; a landing page or a demo using pre-analyzed data may be considered later. |
-| P-016 (quota policy) | **Open, not finalized.** ADR-0005 now compares the earlier draft with your policy; see below. |
-| Specification amendments | AM-03 updated; **AM-09** added (delivery workflow). |
-| SI register | SI-02 resolved (ADR-0001), SI-07 decided except accounting details, SI-18 resolved (ADR-0002); SI-01 remains open (P-017). 12 of 20 issues are decided, resolved or narrowed; the rest are open or deferred, each documented. |
-| Tooling | `scripts/snapshot.py` (make, verify, changes) supports the workflow; `scripts/verify_phase0.py` no longer expects `.git`. |
-| Other documents | Conventions, `AGENTS.md`, status file, environment plan, workspace capabilities, provider checklist, README, tracker, traceability, decision log updated. |
+| ADR-0001 specification governance | Approved (D-018) |
+| ADR-0002 ZIP-based delivery, user-owned Git | Workflow decided by the user (D-019); wording approved (D-024) |
+| P-014 commit-attribution correction | Obsolete, closed (D-020) |
+| P-015 registration | Required; no anonymous analysis or preview (D-021) |
+| P-016 quota policy | Approved (D-022): Q1 C2, Q2 F2, Q3 clauses 13-17 as drafted, Q4 remaining provisions as drafted. ADR-0005 is now Accepted |
+| P-017 missing Integration Strategy document | Accepted as covered by existing documents (D-023); SI-01 resolved |
+| Phase 0 | Approved (D-025) |
 
-## ADR-0005 versus your proposed quota policy
-Your policy is mostly consistent with the draft. Consistent: rolling 24-hour window, two per user (configurable), reopening free, explicit re-analysis charged, deletion never refunds, platform failures refunded, duplicates not charged, configurable.
-
-Differences, not silently resolved (full clauses in ADR-0005 sections C-E):
-1. **Cancellation:** the earlier draft refunded only if cancelled before a worker claimed the run. You want "substantive processing began". Options C1 (as drafted) and C2 (boundary at the start of the `parsing` stage; recommended).
-2. **Non-platform failures:** the draft refunded repository/access failures after claim and charged resource-limit failures after acquisition began. Your policy only covers infrastructure failures. Options F1 (as drafted), F2 (same `parsing` boundary; recommended), F3 (charge all).
-3. **Abuse handling:** the draft had none. Clauses 13-17 are new proposals (rate limits, a cap on user-caused refunds, concurrency caps, cooldown on repeated permanent failures, account protection).
-4. **Not in your policy, please confirm:** automatic retries free; a degraded graph still charges; retry offered only for platform-failed runs; concurrency limits; separate AI metering.
+## Quota rule as approved (ADR-0005)
+Two new analyses per registered free user in a rolling 24-hour window (configurable). Reopening is free; explicit re-analysis is charged; deleting never refunds. **Before the `parsing` stage begins, cancellations and non-platform failures are refunded; once `parsing` begins they are charged; platform failures are always refunded.** Duplicates are not charged; automatic retries within a run are free; a completed core analysis with a degraded graph is charged and graph repair is free; a retry of a platform-failed run re-reserves quota; concurrency limits are configured in Phase 5; AI usage is metered separately; abuse-handling clauses 13-17 apply.
 
 ## Implementation
-- **Files changed or added in this consolidation:** ADR-0001 (status), ADR-0002 (rewritten), ADR-0005 (rewritten); `DECISION_LOG.md`; `SPEC_AMENDMENTS.md`; `SPEC_ISSUES_REGISTER.md`; `REQUIREMENTS_TRACEABILITY.md`; `ROADMAP_TRACKER.md`; `CONVENTIONS.md`; `AGENTS.md`; `README.md`; `docs/README.md`; `docs/09_Project_Status_and_Continuity.md`; `setup/LOCAL_ENVIRONMENT_PLAN.md`, `WORKSPACE_CAPABILITIES.md`, `PROVIDER_CHECKLIST.md`; `TEST_EVIDENCE.md`; this report; `scripts/snapshot.py` (new); `scripts/verify_phase0.py`.
-- **No application code, APIs, schemas or migrations.** Spec files are unchanged (checksum-verified).
+- **Delivered in Phase 0:** repository structure and ignore/attribute/editor files; immutable specification baseline with SHA-256 manifest; living status file; conventions; decision log (D-001 to D-025); ADR-0001 to ADR-0006; amendments register (AM-01 to AM-09); tracker, traceability matrix (21 FR, 14 NFR, 22 acceptance criteria), capability coverage, spec issues register (20 entries), known issues, test evidence; setup documents; issue/PR templates; `scripts/verify_phase0.py`; `scripts/snapshot.py`.
+- **No application code, APIs, schemas or migrations.**
 
 ## Concepts learned
-- **Ownership boundaries:** giving one party (you) all of version control removes credential, attribution and force-push problems; the price is that the builder cannot see Git history and must rely on snapshots.
-- **Content manifests:** a per-file SHA-256 list identifies a snapshot exactly and detects missing, modified and extra files. Hashing text with CRLF normalised to LF stops Windows line-ending conversion from causing false alarms.
-- **Excluding by rule:** `.git` and secrets are excluded by a script and the packaging refuses if a secret-shaped string is found, which is safer than relying on care.
-- **Reconciling policies:** when a draft and a stated policy disagree, show both and ask, rather than choosing quietly.
+- **Ownership boundaries:** one party owning all version control removes credential, attribution and force-push problems; the builder then relies on snapshots.
+- **Content manifests:** a per-file SHA-256 list identifies a snapshot and detects missing, modified and extra files; hashing with CRLF normalised avoids Windows false alarms.
+- **Excluding by rule:** `.git` and secrets are excluded by script, and packaging refuses when a secret-shaped string is present.
+- **Decision overlays:** an immutable specification plus a decision log and amendments register preserves the original while recording what changed and why.
+- **Single-boundary quota rules:** one clear line ("before parsing / after parsing begins") is easier to explain, implement and test than several special cases.
 
 ## Verification evidence
 See `docs/tracking/TEST_EVIDENCE.md`.
-- `python3 scripts/verify_phase0.py`: 20 passed, 0 failed, 0 warnings (TE-008).
-- `scripts/snapshot.py` tested for build, exclusions, verify, tamper detection, CRLF robustness, changes and secret refusal (TE-009).
-- Final ZIP build, extraction and verification: TE-010, reported in `PHASE_0_DELIVERY_VERIFICATION.md` with the ZIP's SHA-256.
-- **Not run / not verified:** execution on your Windows machine (Python not confirmed installed); Docker; Neo4j; any provider account; there are no application tests. Whether anything persists in my sandbox between sessions is still unverified.
+- `python3 scripts/verify_phase0.py`: 20 passed, 0 failed, 0 warnings (TE-011).
+- `scripts/snapshot.py` tests (TE-009).
+- Approved ZIP: build, clean extraction, manifest verification, spec comparison and change list (TE-012), reported in `PHASE_0_DELIVERY_VERIFICATION.md` and `PHASE_0_APPROVAL_UPDATE.md` with the ZIP's SHA-256.
+- **Not run / not verified:** anything on your Windows machine (Python not confirmed installed); Docker; Neo4j; provider accounts; there are no application tests; sandbox persistence between sessions.
 
-## Phase 0 gate evaluation (Document 06 sections 3 and 18)
-| Criterion | Result |
-|---|---|
-| Repository structure, ignore rules, README skeleton, docs index, ADR template | Met (verified) |
-| Specification package and status file in the project | Met (originals byte-identical, checksummed) |
-| Architecture decision register and decision log | Met: ADR-0001 to 0006, D-001 to D-021 |
-| Environment/provider checklist | Mostly met: Render, Aura, Redis verified; Supabase, Vercel, Actions, xAI deferred to their phases (SI-16); your Windows/Docker environment recorded, Docker unverified until Phase 1 |
-| Languages and scope confirmed | Met (D-004) |
-| Repository name and license | Met (D-005, D-006) |
-| Progress recording, source of truth, scope, non-scope identifiable (the gate) | Met by the documents; your confirmation is the final check (README, `AGENTS.md`, tracker, PRD section 3) |
-| Tests and verification recorded; none faked | Met |
-| No unapproved feature creep | Met (no code; `snapshot.py` is workflow tooling required by ADR-0002) |
-| Specification issues documented | Met: 20 entries, none silently resolved |
-| Remaining decisions | P-016, P-017, P-018 open; none blocks Phase 1; P-016 is needed by Phase 4 |
-| Your approval | **Open** |
-
-**Is Phase 0 complete?** Yes on the builder's side. It becomes complete when you approve it.
+## Phase 0 gate evaluation
+All Document 06 section 3 deliverables are met (provider checklist partially by design: Supabase, Vercel, Actions and xAI facts are verified in the phases that need them, SI-16). The gate (the user can identify the source of truth, scope, how progress is recorded and what is out of scope) was confirmed by the user's approval. No unapproved feature creep; no faked evidence.
 
 ## User verification instructions
-1. Check the ZIP: compare its SHA-256 with `codebase-archaeology-engine_phase0_final.zip.sha256` (PowerShell: `certutil -hashfile <zip> SHA256`).
-2. Extract into an empty folder. Optional once Python is installed: `python scripts/snapshot.py verify` (expect PASS) and `python scripts/verify_phase0.py` (expect 0 failed).
-3. Confirm there is no `.git` folder in the extraction and no `.env` file.
-4. Skim `README.md`, `AGENTS.md`, `docs/tracking/ROADMAP_TRACKER.md` and PRD section 3: these answer the gate question (source of truth, scope, progress, non-scope).
-5. Read ADR-0005 sections C-E and answer P-016 Q1-Q4.
-6. Create your fresh Git history yourself (commands in `docs/setup/LOCAL_ENVIRONMENT_PLAN.md`).
+Done by the user at approval. For the approval update ZIP: compare its SHA-256 with the sidecar; extract; optionally run `python scripts/snapshot.py verify` and `python scripts/verify_phase0.py` once Python is installed.
 
-**Files removed since the previous snapshot:** none (this is the first snapshot under the new workflow; the earlier archive contained `.git`, which is intentionally gone).
-
-**Suggested commit message (yours to change):** `docs(p0): establish project baseline`; optional tag after you approve: `phase-0-approved`.
+**Files removed since the previous snapshot (the first Phase 0 ZIP):** none. Modified files are listed in `PHASE_0_APPROVAL_UPDATE.md`.
+**Suggested commit message (yours to change):** `docs(p0): record Phase 0 approval and finalize quota policy`; optional tag: `phase-0-approved`.
 
 ## Risks and limitations
-- Provider facts are partly from secondary sources (SI-13, SI-14); several providers are unverified by design.
-- The requirement-to-phase mapping and ADR-0005 clauses 7-17 are my drafts, open to your revision.
-- ADR-0002's wording is mine; please check it matches your intent (P-018).
-- I cannot run Docker or Neo4j, and cannot see your Git history; snapshot verification and your pasted output replace that.
-- Python 3.9+ on your machine becomes a Phase 1 prerequisite for the scripts.
+- Provider facts are partly from secondary sources (SI-13, SI-14); several providers are unverified by design (SI-16).
+- The requirement-to-phase mapping is my reading of Document 06.
+- I cannot run Docker or Neo4j and cannot see your Git history.
+- Python 3.9+ on your machine is a Phase 1 prerequisite for the scripts.
 
 ## Documentation and continuity
-- Updated: everything listed above; `docs/09_Project_Status_and_Continuity.md` is the Phase 1 handoff.
-- Replace Document 09 in Project Knowledge with `docs/09_Project_Status_and_Continuity.md` from the ZIP.
-- Phase 1 will not start until you approve Phase 0 and instruct me explicitly.
+- `docs/09_Project_Status_and_Continuity.md` is the Phase 1 handoff. Replace the Document 09 copy in Project Knowledge with it.
+- Next exact step: you complete your setup (Python, Node, Docker verification), give me the latest snapshot, and tell me explicitly to begin Phase 1.
 
 ## Approval request
-Please answer the batch of remaining decisions (P-016 Q1-Q4, P-017, P-018) and approve Phase 0. Then confirm the Phase 1 prerequisites (Python, Node, Docker verification) and tell me explicitly to begin Phase 1.
+None outstanding. Phase 1 starts only on your explicit instruction.

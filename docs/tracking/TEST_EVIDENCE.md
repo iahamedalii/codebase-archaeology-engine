@@ -44,9 +44,18 @@ Rules: `../CONVENTIONS.md` section 4. Only commands that were actually run are l
 - **Results:** `make` built a ZIP plus a `.sha256` sidecar; the ZIP contained the manifest and no `.git`, `.env`, `.env.local`, `node_modules`, `.venv`, `.pem`, `.pyc` or other `.zip` files, and did contain `.env.example`; `zipfile.testzip()` reported no errors. `verify` on a clean extraction passed. After modifying `README.md`, deleting `AGENTS.md`, adding `newfile.txt` and adding a `.env`, `verify` reported exactly MODIFIED `README.md`, MISSING `AGENTS.md`, EXTRA `newfile.txt`, ignored the `.env`, and exited non-zero. Converting `README.md` to CRLF line endings still verified (PASS). `changes` listed Added, Modified and Removed correctly. With a GitHub-token-shaped string planted in the project, `make` refused and created no ZIP.
 - **Not covered:** execution on Windows (Python is not yet confirmed on your machine); very large trees.
 
-## TE-010 - Final Phase 0 ZIP: build, extraction and verification
+## TE-010 - Phase 0 ZIP (before approval): build, extraction and verification - superseded by TE-012
 - **Procedure (run at delivery):** `python3 scripts/snapshot.py make` writes the ZIP and its `.sha256`; confirm no `.git` entries; extract into an empty directory; `python3 scripts/snapshot.py verify`; `python3 scripts/verify_phase0.py`; compare the nine spec files with the originals in Project Knowledge; compare file counts.
-- **Result:** reported in `PHASE_0_DELIVERY_VERIFICATION.md` (delivered next to the ZIP), because the ZIP cannot contain its own hash or the result of checking itself.
+- **Result (2026-12-01):** the ZIP `codebase-archaeology-engine_phase0_final.zip` passed every check (sidecar hash OK, no errors, no `.git`, manifest match on extraction, 20 passed / 0 failed / 0 warnings, nine spec files identical to the originals). It has been replaced by the approved ZIP (TE-012).
+
+## TE-011 - Phase 0 verification script, run after recording the approvals
+- **Command:** `python3 scripts/verify_phase0.py` (on a copy of the project without `.git`).
+- **Result:** 20 passed, 0 failed, 0 warnings. New content checked by the existing cross-reference checks: 25 decisions with unique ids, every referenced D-, P-, AM-, ADR- and TE- identifier defined, every ADR has a status.
+- **Not covered:** document content quality.
+
+## TE-012 - Approved Phase 0 ZIP: build, extraction and verification
+- **Procedure (run at delivery):** `python3 scripts/snapshot.py make`; confirm no `.git` entries; extract into an empty directory; `python3 scripts/snapshot.py verify`; `python3 scripts/verify_phase0.py`; compare the nine spec files with the originals; list files changed since the previous ZIP with `python3 scripts/snapshot.py changes`.
+- **Result:** reported in `PHASE_0_DELIVERY_VERIFICATION.md` and `PHASE_0_APPROVAL_UPDATE.md` next to the ZIP, because a ZIP cannot contain its own hash or the result of checking itself.
 
 ## Not run
 - Anything requiring Docker, Neo4j, real provider accounts or credentials: none exist yet.

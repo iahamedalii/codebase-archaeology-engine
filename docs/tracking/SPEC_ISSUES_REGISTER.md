@@ -1,6 +1,6 @@
 # Specification issues register
 
-Updated 2026-12-01 (twice) with the user's decisions (see `../DECISION_LOG.md`). Produced in Phase 0 by cross-referencing all ten documents plus the environment and provider checks. These are **conflicts, gaps and risks** - not redesigns. Nothing here changes the approved architecture or scope; where a decision is the user's, it is listed in `../DECISION_LOG.md`. Per Document 08 section 2, none of these has been silently resolved in code.
+Updated 2026-12-01 (three times) with the user's decisions (see `../DECISION_LOG.md`). Produced in Phase 0 by cross-referencing all ten documents plus the environment and provider checks. These are **conflicts, gaps and risks** - not redesigns. Nothing here changes the approved architecture or scope; where a decision is the user's, it is listed in `../DECISION_LOG.md`. Per Document 08 section 2, none of these has been silently resolved in code.
 
 Fields: **Sources** (where in the spec), **Finding**, **Impact**, **Proposed resolution**, **Needed by** (latest phase gate), **Decider** (user = approval required; builder = delegated, recorded as ADR), **Status**.
 
@@ -12,13 +12,13 @@ Priority guide: items needed by Phase 0-2 first; items that shape the data model
 
 | ID | State | Basis |
 |---|---|---|
-| SI-01 | open | P-017: acknowledge that the missing document's content is covered elsewhere |
+| SI-01 | resolved | D-023: the missing document's content is covered by Doc 04 s10, Doc 07 s4, Doc 06 s19 and the provider checklist |
 | SI-02 | resolved | D-018: ADR-0001 approved |
 | SI-03 | decided | D-017 / AM-07: keep the Design Constitution; compatible icon alternative; Phase 1 ADR records the exact approach |
 | SI-04 | open | P-007: pull minimal DB baseline into Phase 3? |
 | SI-05 | resolved | D-010 / ADR-0003 / AM-01 |
 | SI-06 | resolved | D-011 / ADR-0004 / AM-02 |
-| SI-07 | decided | D-012, D-021 / ADR-0005 / AM-03; accounting rules in ADR-0005 clauses 7-17 are pending (P-016) |
+| SI-07 | resolved | D-012, D-021, D-022 / ADR-0005 (accepted) / AM-03 |
 | SI-08 | resolved | D-013 / ADR-0006 / AM-04; numeric defaults are configuration; open sub-question: deleting the Supabase identity with the account (Phase 3) |
 | SI-09 | open | P-012 |
 | SI-10 | open | P-012 |
@@ -40,7 +40,7 @@ Priority guide: items needed by Phase 0-2 first; items that shape the data model
 - **Finding:** Integration content is spread across Doc 04 section 10 (contracts), Doc 07 section 4 (setup sequence) and Doc 06 section 19 (setup checkpoints).
 - **Impact:** Low. Risk is only that a reader expects a document that is not there.
 - **Proposed resolution:** Treat those three sections as the integration strategy; `../setup/PROVIDER_CHECKLIST.md` serves as the dependency map and is kept current.
-- **Needed by:** Phase 0. **Decider:** user (acknowledge). **Status (2026-12-01): OPEN** - P-017: acknowledge that the missing document's content is covered elsewhere.
+- **Needed by:** Phase 0. **Decider:** user (acknowledge). **Status (2026-12-01): RESOLVED** - D-023: the missing document's content is covered by Doc 04 s10, Doc 07 s4, Doc 06 s19 and the provider checklist.
 
 ### SI-02 - Document numbering and naming inconsistencies
 - **Sources:** Doc 08 section 2 and 14 refer to "Documents 01-09" and "01-07/09"; the package has ten files (the 06 audit addendum is not in the hierarchy). Doc 08 section 12 names `09_PROJECT_STATUS_AND_CONTINUITY.md`; the actual file is `09_Project_Status_and_Continuity.md`. Doc 09 section 2 table lists nine documents and predates the addendum.
@@ -82,7 +82,7 @@ Priority guide: items needed by Phase 0-2 first; items that shape the data model
 - **Finding:** Circular deferral; no document owns the numbers or the anonymous capability boundary, reset window, retention and claim-to-account flow.
 - **Impact:** Medium-high: quota tables, enforcement, UI copy and abuse controls.
 - **Proposed resolution:** You approve semantics now (what consumes quota, per-user versus per-session, reset window type, what anonymous users may see, how claim works); numbers stay configuration and are set after resource tests.
-- **Needed by:** Phase 4. **Decider:** user (P-009). **Status (2026-12-01): DECIDED** - D-012, D-021 / ADR-0005 / AM-03; accounting rules in ADR-0005 clauses 7-17 are pending (P-016).
+- **Needed by:** Phase 4. **Decider:** user (P-009). **Status (2026-12-01): RESOLVED** - D-012, D-021, D-022 / ADR-0005 (accepted) / AM-03.
 
 ### SI-08 - Retention, revocation, deletion and anonymous-expiry policy is not decided
 - **Sources:** Doc 03 sections 5.8 and 17 ("must be clearly disclosed and approved"; initial policy "should favor user-controlled deletion and minimize retention"); PRD section 15.17; Doc 07 section 10 (privacy disclosure checklist).

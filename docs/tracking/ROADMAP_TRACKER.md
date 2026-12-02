@@ -1,12 +1,12 @@
 # Roadmap tracker
 
-Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-01 (consolidation).
+Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-01 (Phase 0 approved).
 
-**Current phase: 0 - consolidated on 2026-12-01 (ADR-0001 approved; ZIP-based workflow adopted). Everything the builder can do is done; waiting for your explicit approval. The gate is not passed until you approve. Open items P-016, P-017, P-018 do not block Phase 1.**
+**Current phase: none active. Phase 0 is APPROVED (2026-12-01, D-025). Phase 1 has not started: it waits for you to finish your own setup (Python, Node, Docker) and to tell me explicitly to begin.**
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Repository and decision baseline | IMPLEMENTED - ready for your approval |
+| 0 | Repository and decision baseline | APPROVED (2026-12-01) |
 | 1 | Local skeleton and reproducibility | NOT STARTED |
 | 2 | Early deployment and CI/CD groundwork | NOT STARTED |
 | 3 | Authentication and account boundary | NOT STARTED |
@@ -33,28 +33,28 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 
 | Task | Description | Status | Evidence / blocker |
 |---|---|---|---|
-| P0-T01 | Read and cross-reference all ten spec documents; record conflicts, gaps and risks | IMPLEMENTED | `SPEC_ISSUES_REGISTER.md` (20 entries; 12 decided/resolved/narrowed, the rest open or deferred and documented) |
+| P0-T01 | Read and cross-reference all ten spec documents; record conflicts, gaps and risks | USER-VERIFIED | `SPEC_ISSUES_REGISTER.md` (20 entries; 12 decided/resolved/narrowed, the rest open or deferred and documented) |
 | P0-T02 | Verify the builder's actual workspace capabilities | VERIFIED | TE-001; `../setup/WORKSPACE_CAPABILITIES.md` |
 | P0-T03 | Repository skeleton, ignore/attributes/editorconfig files, README, docs index, AGENTS.md | VERIFIED | TE-002, TE-008 |
 | P0-T04 | Spec baseline with SHA-256 manifest | VERIFIED | TE-002, TE-003, TE-008 |
-| P0-T05 | ADR template, ADR-0001 to ADR-0006 | USER-VERIFIED (ADR-0001) / IMPLEMENTED (others) | ADR-0001 approved (D-018); ADR-0002 rewritten per D-019, wording review P-018; ADR-0003/0004/0006 accepted; ADR-0005 proposed (P-016) |
-| P0-T06 | Decision log and conventions | IMPLEMENTED | `../DECISION_LOG.md` (D-001..D-021), `../CONVENTIONS.md` |
+| P0-T05 | ADR template, ADR-0001 to ADR-0006 | USER-VERIFIED | ADR-0001, ADR-0002 (wording), ADR-0005 approved (D-018, D-024, D-022); ADR-0003, 0004, 0006 record approved decisions |
+| P0-T06 | Decision log and conventions | USER-VERIFIED | `../DECISION_LOG.md` (D-001..D-021), `../CONVENTIONS.md` |
 | P0-T07 | Tracking set: tracker, traceability, capability coverage, known issues, test evidence | VERIFIED | Requirement-ID completeness checked by script (TE-008) |
 | P0-T08 | Environment/provider checklist with pricing and limit verification | IMPLEMENTED (partial) | Render, Aura, Redis verified; Supabase, Vercel, Actions, xAI `DEFERRED` per SI-16 |
 | P0-T09 | Issue and PR templates | IMPLEMENTED | `.github/` (usable once you push; no builder action needed) |
 | P0-T10 | Phase 0 verification script and recorded runs | VERIFIED | TE-002, TE-003, TE-008 |
 | P0-T11 | Confirm languages and scope boundaries | USER-VERIFIED | D-004 reaffirmed 2026-12-01 |
 | P0-T12 | Confirm repository name, license, providers/cost posture | USER-VERIFIED | D-005, D-006, D-015, D-016 |
-| P0-T13 | Final complete ZIP without `.git`, checksum, extraction and verification | VERIFIED | TE-009, TE-010; delivery verification report |
-| P0-T14 | Phase 0 report | IMPLEMENTED | `phase-reports/PHASE_0_REPORT.md` |
-| P0-T15 | Incorporate approved decisions: ADR-0003..0006, amendments, decision log, SI states, traceability | IMPLEMENTED | TE-008 checks cross-references |
+| P0-T13 | Final complete ZIP without `.git`, checksum, extraction and verification | VERIFIED | TE-009, TE-010, TE-012 (approved ZIP); delivery verification report |
+| P0-T14 | Phase 0 report | USER-VERIFIED | `phase-reports/PHASE_0_REPORT.md` |
+| P0-T15 | Incorporate approved decisions: ADR-0003..0006, amendments, decision log, SI states, traceability | USER-VERIFIED | TE-008 checks cross-references |
 | P0-T16 | Audit Git attribution (read-only) | N/A - superseded | D-019, D-020; TE-005 kept as historical evidence |
 | P0-T17 | Dry-run the attribution-correction procedure | N/A - superseded | D-019, D-020; TE-006 kept as historical evidence |
-| P0-T18 | Present ADR-0001 and ADR-0002 in full for review | IMPLEMENTED | Done; ADR-0001 approved (D-018) |
-| P0-T19 | Evaluate Phase 0 against its acceptance criteria | IMPLEMENTED | Phase 0 report, "Phase 0 gate evaluation" |
-| P0-T20 | Adopt the ZIP-based workflow: rewrite ADR-0002, conventions, AGENTS.md, status file, environment plan; AM-09 | IMPLEMENTED | D-019, D-020 |
+| P0-T18 | Present ADR-0001 and ADR-0002 in full for review | USER-VERIFIED | Done; ADR-0001 approved (D-018) |
+| P0-T19 | Evaluate Phase 0 against its acceptance criteria | USER-VERIFIED | Phase 0 report, "Phase 0 gate evaluation" |
+| P0-T20 | Adopt the ZIP-based workflow: rewrite ADR-0002, conventions, AGENTS.md, status file, environment plan; AM-09 | USER-VERIFIED | D-019, D-020 |
 | P0-T21 | Snapshot tooling (`scripts/snapshot.py`: make, verify, changes) | VERIFIED | TE-009 |
-| P0-T22 | Compare ADR-0005 with the user's proposed quota policy; show differences; do not finalize | IMPLEMENTED | ADR-0005 sections C-E; P-016 open |
+| P0-T22 | Compare ADR-0005 with the user's proposed quota policy; show differences; finalize only after user approval | USER-VERIFIED | P-016 approved (D-022); ADR-0005 accepted |
 
 **Phase 0 contains no application code.** Verification is by `scripts/verify_phase0.py` and by the user's review.
 
@@ -81,7 +81,7 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 ## Phase 4 - PostgreSQL data foundations
 **Scope:** SQLAlchemy models, Alembic, account/source/analysis/job skeleton, quota and dispatch intent, constraints/indexes, test DB.
 **Gate:** migrations from clean DB and forward upgrade verified; constraints and ownership queries tested.
-**Approved decisions to honor:** ADR-0003 `source_snippets`; ADR-0004 core and graph status fields; ADR-0005 `usage_events` ledger, idempotency keys, tier-keyed quota config (accounting rules pending, P-016); ADR-0006 cleanup/tombstone tables and cascading deletes.
+**Approved decisions to honor:** ADR-0003 `source_snippets`; ADR-0004 core and graph status fields; ADR-0005 `usage_events` ledger, idempotency keys, tier-keyed quota config (accounting rules approved, D-022); ADR-0006 cleanup/tombstone tables and cascading deletes.
 **Decisions:** P-008 (SI-06), P-009 (SI-07).
 
 ## Phase 5 - Background jobs and worker lifecycle

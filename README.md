@@ -1,6 +1,6 @@
 # GitHub Codebase Archaeology Engine
 
-> Repository name: `codebase-archaeology-engine` (approved, D-005).
+> Repository name: `codebase-archaeology-engine`
 
 A repository-intelligence application. Given a GitHub repository and a target revision, it will analyse structure, symbols, dependencies, cycles, potential unused code, inferred architecture boundaries and bounded Git history, persist the results per analysis run, and let a user explore them through search, a bounded dependency graph and a repository-scoped AI assistant that is grounded in the persisted analysis.
 
@@ -8,7 +8,7 @@ It is a portfolio and learning project. It is an exploration tool: it does not m
 
 ## Current status
 
-**Phase 0 - repository and decision baseline.** This repository currently contains documentation, governance and tracking only. There is **no application code yet**; nothing here can be run except the Phase 0 verification script. See [`docs/09_Project_Status_and_Continuity.md`](docs/09_Project_Status_and_Continuity.md).
+**Phase 0 - repository and decision baseline (approved 2026-12-01). Phase 1 has not started.** This repository currently contains documentation, governance and tracking only. There is **no application code yet**; nothing here can be run except the Phase 0 verification script. See [`docs/09_Project_Status_and_Continuity.md`](docs/09_Project_Status_and_Continuity.md).
 
 ## Source of truth
 

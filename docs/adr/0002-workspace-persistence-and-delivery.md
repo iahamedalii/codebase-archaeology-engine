@@ -1,9 +1,9 @@
 # ADR-0002: ZIP-based delivery workflow - the user owns Git and GitHub
 
-- **Status:** Accepted - the workflow was decided by the user on 2026-12-01 (D-019). The wording below was drafted by the builder and has not yet been reviewed by the user (P-018). This ADR supersedes the earlier draft, in which the builder delivered a `.git` history and corrected commit attribution.
+- **Status:** Accepted - the workflow was decided by the user on 2026-12-01 (D-019) and the wording was reviewed and approved by the user on 2026-12-01 (D-024). This ADR supersedes the earlier draft, in which the builder delivered a `.git` history and corrected commit attribution.
 - **Date:** 2026-11-30 (rewritten 2026-12-01)
 - **Phase:** 0 (permanent workflow for all phases)
-- **Approval:** workflow decided by the user (D-019); wording review requested (P-018)
+- **Approval:** approved by the user (D-019 workflow, D-024 wording)
 - **Related:** SI-17, SI-18; AM-09; D-003, D-007, D-008, D-019, D-020; supersedes D-009 and P-014
 
 ## Context

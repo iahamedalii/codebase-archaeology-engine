@@ -1,8 +1,8 @@
 # 09 — Project Status & Continuity
 
 **Project:** GitHub Codebase Archaeology Engine  
-**Document status:** Living status file. Phase 0 consolidated; ready for user approval; handoff into Phase 1 prepared.  
-**Last checkpoint:** 2026-12-01 (Phase 0 consolidation).  
+**Document status:** Living status file. Phase 0 APPROVED (2026-12-01). Phase 1 not started; handoff prepared.  
+**Last checkpoint:** 2026-12-01 (Phase 0 approved).  
 **Purpose:** Durable continuity file for future builder/assistant sessions. Update it after every phase, major decision, setup event or verified test.
 
 **Baseline:** the original pre-implementation version of this file had SHA-256 `6fbe09f4cf3d3481a6017a89b8b00f79a26bcc52d0d9f5335b086d2658b651c6`.  
@@ -10,13 +10,13 @@
 
 ## 1. Current project state
 
-- **Project:** GitHub Codebase Archaeology Engine (portfolio/learning project). Repository name `codebase-archaeology-engine` (approved); no license by decision. Specification package unchanged; approved decisions overlay it (`docs/DECISION_LOG.md`, `docs/tracking/SPEC_AMENDMENTS.md`).
-- **Current phase:** Phase 0 - repository and decision baseline. Everything the builder can do is done and verified. **The gate is not passed until you explicitly approve Phase 0.** No application code exists.
-- **Completed phases with approval evidence:** none yet.
-- **Decisions in force:** D-001 to D-021, including: ADR-0001 approved; the ZIP-based workflow with you owning Git and GitHub (D-019); limited snippet persistence; separate graph-projection status; registration required for any analysis with no anonymous analysis or preview (D-021); retention/deletion rules; no paid hosting for now.
-- **Open items:** P-016 (quota accounting details, ADR-0005 clauses 7-17; needed by Phase 4), P-017 (SI-01 acknowledgement), P-018 (review of ADR-0002 wording; needed by Phase 1 start). Later: P-007 (Phase 3), P-013 (Phase 6), P-012 (Phase 8). None blocks starting Phase 1.
-- **Workflow:** you own all Git and GitHub operations; the builder delivers a ZIP without `.git` and secrets each phase; you give the builder the latest snapshot at each phase start (ADR-0002).
-- **Environment:** your OS is Windows 11 with Docker installed (unverified). The builder's sandbox has no Docker or Neo4j.
+- **Project:** GitHub Codebase Archaeology Engine (portfolio/learning project). Repository name `codebase-archaeology-engine`; no license by decision. Specification package unchanged; approved decisions overlay it (`docs/DECISION_LOG.md`, `docs/tracking/SPEC_AMENDMENTS.md`).
+- **Current phase:** none active. **Phase 0 is APPROVED** (2026-12-01, D-025). **Phase 1 has not started**; it waits until the user has completed their own setup (Python 3.9+, Node LTS, Docker verification) and explicitly instructs the builder to begin.
+- **Completed phases with approval evidence:** Phase 0, approved by the user on 2026-12-01 (D-025). No application code exists.
+- **Decisions in force:** D-001 to D-025, including: ADR-0001, ADR-0002 (wording) and ADR-0005 approved; the ZIP-based workflow with the user owning Git and GitHub (D-019); limited snippet persistence; separate graph-projection status; registration required for any analysis with no anonymous analysis or preview (D-021); quota policy (two new analyses per rolling 24 hours; before parsing refunded, after parsing begins charged, platform faults always refunded; abuse handling approved; D-022); retention/deletion rules; no paid hosting for now.
+- **Open items:** none needed to start Phase 1. Later: P-007 (Phase 3), P-013 (Phase 6), P-012 (Phase 8). Open and deferred specification issues are in `docs/tracking/SPEC_ISSUES_REGISTER.md`.
+- **Workflow:** the user owns all Git and GitHub operations; the builder delivers a ZIP without `.git` and secrets each phase; the user gives the builder the latest snapshot at each phase start (ADR-0002).
+- **Environment:** the user's OS is Windows 11 with Docker installed (unverified). The builder's sandbox has no Docker or Neo4j.
 
 ## 2. Specification package
 
@@ -107,7 +107,7 @@ Support level and coverage limitations must be documented per language. Parser e
 - Findings are evidence-based and uncertainty-aware.
 - UI Design Constitution prohibits generic AI SaaS styling and unapproved decorative patterns.
 - Builder implements one phase at a time, writes tests, documents, user runs/verification, approval before next phase.
-- User decisions of 2026-12-01 (see `docs/DECISION_LOG.md`): capped source snippets only (no whole files); PostgreSQL authoritative with separately tracked graph projection; registration required to analyze (no anonymous analysis or preview), default two new analyses per rolling 24 hours with accounting details pending (P-016); disconnecting the GitHub App keeps saved analyses; GitHub App installation ownership validation is mandatory; no paid hosting yet; you own Git and GitHub and the builder delivers ZIPs without `.git`.
+- User decisions of 2026-12-01 (see `docs/DECISION_LOG.md`): capped source snippets only (no whole files); PostgreSQL authoritative with separately tracked graph projection; registration required to analyze (no anonymous analysis or preview), default two new analyses per rolling 24 hours with outcome-based accounting (before parsing refunded, after parsing begins charged, platform faults always refunded); disconnecting the GitHub App keeps saved analyses; GitHub App installation ownership validation is mandatory; no paid hosting yet; you own Git and GitHub and the builder delivers ZIPs without `.git`.
 
 ## 7. Backend and engineering learning objectives
 
@@ -193,11 +193,10 @@ At each phase:
 
 ## 12. Current next steps
 
-1. You review the Phase 0 report and answer the batch of remaining decisions: P-016 (Q1-Q4), P-017, P-018.
-2. You approve Phase 0 explicitly.
-3. You create your permanent local folder from the final Phase 0 ZIP and start your fresh Git history yourself (commands in `docs/setup/LOCAL_ENVIRONMENT_PLAN.md`).
-4. Before Phase 1, you install Python 3.9+ and Node LTS (versions I will pin) and verify Docker with the commands in `docs/setup/LOCAL_ENVIRONMENT_PLAN.md`.
-5. At Phase 1 start you give me the project snapshot (re-uploading the delivered ZIP is fine if nothing changed) and tell me explicitly that Phase 1 may begin.
+1. You finish your own setup: install Python 3.9+ and Node LTS (versions I will pin in Phase 1), and verify Docker with the commands in `docs/setup/LOCAL_ENVIRONMENT_PLAN.md`.
+2. Your permanent folder and fresh Git history are yours to manage (commands in the same file). If you have already created your history from the earlier Phase 0 ZIP, apply the small update described in `PHASE_0_APPROVAL_UPDATE.md` (documentation changes only; no files removed).
+3. When ready, run `python scripts/snapshot.py make` and give me the ZIP it creates (re-uploading the latest Phase 0 delivery is enough if nothing changed), paste your Docker verification output, and tell me explicitly to begin Phase 1.
+4. I will not start Phase 1 before that.
 
 ## 13. Status updates
 
@@ -206,15 +205,16 @@ At each phase:
 | 2026-11-30 | Specification package | Checkpoint | Documents 03-09 generated; start Phase 0 after package review |
 | 2026-11-30 | Phase 0 | Executed, awaiting approval | First archive (obsolete: it contained `.git`); TE-002 to TE-004 |
 | 2026-12-01 | Phase 0 | Revised after user decisions | ADR-0003 to ADR-0006, D-005 to D-017, amendments AM-01 to AM-08 |
-| 2026-12-01 | Phase 0 | Consolidated, ready for approval | ADR-0001 approved; ZIP workflow (D-019); P-014 obsolete (D-020); registration (D-021); ADR-0005 compared with the user's quota policy (P-016 open); snapshot tooling (TE-009); final ZIP verified (TE-010); next step: your approval |
+| 2026-12-01 | Phase 0 | Consolidated | ADR-0001 approved; ZIP workflow (D-019); P-014 obsolete (D-020); registration (D-021); snapshot tooling (TE-009); ZIP verified (TE-010) |
+| 2026-12-01 | Phase 0 | **APPROVED** | D-022 (quota policy), D-023 (SI-01), D-024 (ADR-0002 wording), D-025 (approval); approved ZIP verified (TE-011, TE-012); Phase 1 waits for the user's setup and explicit go-ahead |
 
 ## 14. Continuity details (Document 08 section 12)
 
-- **Current architecture/decisions:** unchanged baseline plus amendments AM-01 to AM-09. ADR-0001 accepted (approved); ADR-0002 accepted (workflow decided by you, wording review P-018); ADR-0003, ADR-0004, ADR-0006 accepted; ADR-0005 proposed (clauses 1-6 approved, 7-17 pending P-016).
-- **Pending setup credentials/resources (names only, no secrets):** none created yet. The GitHub remote exists (empty, public) and is yours to manage. Needed later, in order: Python and Node on your machine; Docker verification; Supabase project; OAuth credentials for Google and GitHub login; GitHub App; Redis; Neo4j; xAI API key; hosting accounts (free tiers only for now). See `docs/setup/PROVIDER_CHECKLIST.md`.
-- **Tests and results:** Phase 0 has no application code. Verification results are in `docs/tracking/TEST_EVIDENCE.md` (TE-001 to TE-010).
-- **Known issues:** none in code. Specification-level items: `docs/tracking/SPEC_ISSUES_REGISTER.md` (20 entries; 12 decided, resolved or narrowed).
-- **Git state:** not applicable to the builder. No Git data is delivered; you start a fresh local history from the final Phase 0 ZIP. Suggested first commit message: `docs(p0): establish project baseline`.
-- **Snapshot identity:** `SNAPSHOT_MANIFEST.sha256` in the delivered ZIP lists every file with its SHA-256; `python scripts/snapshot.py verify` compares a folder against it.
+- **Current architecture/decisions:** unchanged baseline plus amendments AM-01 to AM-09. ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005 and ADR-0006 are all Accepted.
+- **Pending setup credentials/resources (names only, no secrets):** none created yet. The GitHub remote exists (empty or populated by you) and is yours to manage. Needed later, in order: Python and Node on your machine; Docker verification; Supabase project; OAuth credentials for Google and GitHub login; GitHub App; Redis; Neo4j; xAI API key; hosting accounts (free tiers only for now). See `docs/setup/PROVIDER_CHECKLIST.md`.
+- **Tests and results:** Phase 0 has no application code. Verification results are in `docs/tracking/TEST_EVIDENCE.md` (TE-001 to TE-012).
+- **Known issues:** none in code. Specification-level items: `docs/tracking/SPEC_ISSUES_REGISTER.md` (20 entries; 14 decided, resolved or narrowed; the rest open or deferred and documented).
+- **Git state:** not applicable to the builder. No Git data is delivered; the user manages Git. Suggested message for the approval update: `docs(p0): record Phase 0 approval and finalize quota policy`.
+- **Snapshot identity:** `SNAPSHOT_MANIFEST.sha256` in each delivered ZIP lists every file with its SHA-256; `python scripts/snapshot.py verify` compares a folder against it.
 - **Environment state:** the builder's sandbox lacks Docker and Neo4j; persistence between sessions is unverified (`docs/setup/WORKSPACE_CAPABILITIES.md`). Resume by uploading the latest snapshot; I verify it first.
-- **Next exact step:** your approval of Phase 0, then Phase 1 prerequisites (Python, Node, Docker verification) and an explicit instruction to start Phase 1.
+- **Next exact step:** the user completes their setup and instructs the builder to begin Phase 1 (Local skeleton and reproducibility).

@@ -17,9 +17,9 @@ Section references use the spec's own numbering ("Doc 03 s10.7" = Document 03 se
 - **Downstream:** Phase 4 schema; repair job type; UI degraded states; findings computed without Neo4j.
 
 ### AM-03 - Registration required; quotas
-- **Decision / ADR:** D-012, D-021 / ADR-0005. **Type:** Narrows + Decides + Defers. (Quota accounting rules in ADR-0005 clauses 7-17 are not final: P-016.)
+- **Decision / ADR:** D-012, D-021, D-022 / ADR-0005. **Type:** Narrows + Decides + Defers.
 - **Original text affected:** PRD FR-16 (anonymous exploration), FR-19, section 15.14, section 15.16; Doc 03 s5 (anonymous public repository workflow), s6, s16, s19; Doc 04 s3.1 (anonymous sessions), s8 (authorization matrix, anonymous column); Doc 05 s5; PRD AC-17.
-- **Effective rule:** anonymous users cannot start analyses; there is no anonymous full analysis and no anonymous metadata-only preview (D-021); anonymous sessions, anonymous quotas and claim-to-account are deferred; a public landing page or a demo using pre-analyzed data may be considered later (not decided); default quota two new analyses per rolling 24 hours for registered free users (configurable); accounting rules are proposed in ADR-0005 and pending (P-016).
+- **Effective rule:** anonymous users cannot start analyses; there is no anonymous full analysis and no anonymous metadata-only preview (D-021); anonymous sessions, anonymous quotas and claim-to-account are deferred; a public landing page or a demo using pre-analyzed data may be considered later (not decided); default quota two new analyses per rolling 24 hours for registered free users (configurable); accounting rules are defined in ADR-0005 and approved (D-022): before `parsing` begins refunded, after it begins charged, platform faults always refunded.
 - **Downstream:** sign-in required before analysis (Phase 3); quota ledger (Phase 4); consider sign-up abuse protection.
 
 ### AM-04 - Retention, deletion and disconnect
