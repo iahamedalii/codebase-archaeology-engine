@@ -1,0 +1,13 @@
+# Local container check of the API image. Phase 1 needs no database, queue or graph service, so none
+# is defined here; later phases add them. The frontend runs natively (see README), not in Compose.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      # Bound to localhost only; the container is not exposed to your network.
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - path: .env
+        required: false

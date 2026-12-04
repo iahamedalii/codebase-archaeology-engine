@@ -57,6 +57,44 @@ Rules: `../CONVENTIONS.md` section 4. Only commands that were actually run are l
 - **Procedure (run at delivery):** `python3 scripts/snapshot.py make`; confirm no `.git` entries; extract into an empty directory; `python3 scripts/snapshot.py verify`; `python3 scripts/verify_phase0.py`; compare the nine spec files with the originals; list files changed since the previous ZIP with `python3 scripts/snapshot.py changes`.
 - **Result:** reported in `PHASE_0_DELIVERY_VERIFICATION.md` and `PHASE_0_APPROVAL_UPDATE.md` next to the ZIP, because a ZIP cannot contain its own hash or the result of checking itself.
 
+## Phase 1 (2026-12-03). Sandbox: Linux, Python 3.12.3, Node 22.23.5. No Docker, no browser, no Windows.
+
+## TE-013 - Phase 1 start: snapshot reconstruction and Phase 0 baseline
+- **Commands:** `sha256sum codebase-archaeology-engine_snapshot_20261203.zip`; `python3 scripts/snapshot.py verify`; `python3 scripts/verify_phase0.py`.
+- **Result:** ZIP SHA-256 `03f91053eaa8ee779a20285d6ca26df7d331d58c390ee49e0b1fd10e6dc7c61e` matches your value; snapshot ID (SHA-256 of the manifest) `310f65ad91815e66cdb630224a3a6e878bc006c0d1f092e4d4cb719b1bd55fe3` matches; `snapshot.py verify` PASS with 44 files; `verify_phase0.py` 20 passed, 0 failed, 0 warnings, plus the expected "no .git" info line. Your README correction is present (the text `(approved, D-005)` is absent).
+- **Not covered:** the approved Phase 0 ZIP was not supplied, so the exact set of differing files could not be listed with `snapshot.py changes`. Evidence that only README changed is indirect (same 44-file count, all checks pass).
+
+## TE-014 - Backend checks
+- **Commands (in `backend/`):** `python -m ruff check .`; `python -m ruff format --check .`; `python -m mypy`; `python -m pytest`.
+- **Result:** ruff `All checks passed!`; `22 files already formatted`; mypy strict `Success: no issues found in 22 source files`; pytest **31 passed**. Tests cover settings (defaults, overrides, invalid values, immutability), health vs readiness (including a raising check that must not leak its message), the error envelope for 404/405/413/500 and `ApiError`, correlation-ID acceptance and replacement, JSON and console logging (no query string or Authorization header logged; traceback only in logs), OpenAPI route parity, and import-boundary rules.
+- **Not covered:** Python 3.13 and Windows (CI matrix covers them once pushed).
+
+## TE-015 - Frontend checks
+- **Commands (in `frontend/`):** `npm run typecheck`; `npm run lint`; `npm run format:check`; `npm test`; `npm run build`; `npm audit`.
+- **Result:** tsc clean; ESLint exit 0 (typescript-eslint strict-type-checked, jsx-a11y, react-hooks); Prettier clean; Vitest **4 files, 22 tests passed** (API client success/envelope/gateway/network/timeout/abort/invalid body/503 handling; operations vs OpenAPI contract; status page ok/failing check/error with correlation ID/unreachable API/re-check; routing, landmarks, skip link, not-found); Vite production build succeeded (JS 351.6 kB, CSS 8.9 kB); `npm audit` 0 vulnerabilities (all and production-only). Built CSS contains no default Tailwind palette classes (0 matches for `color-blue`, `color-red-`, `shadow-lg`).
+- **Not covered:** real browser rendering, visual design, screen-reader behaviour, keyboard navigation beyond DOM-level assertions.
+
+## TE-016 - Clean-copy install and full check
+- **Procedure:** copy the project without `node_modules`, `.venv`, `dist` and caches into an empty directory; `python3 scripts/dev.py setup`; `python3 scripts/dev.py check`.
+- **Result:** setup exit 0 (venv, `pip install -r backend/requirements-dev.txt`, `npm ci`); check exit 0 ending `All checks passed.` (31 backend tests, 22 frontend tests, build).
+- **Not covered:** Windows; this is the Linux equivalent of the gate.
+
+## TE-017 - Runtime smoke (sandbox)
+- **Commands:** Flask dev server and Vite dev server started together; `curl` through the Vite proxy; gunicorn run with `CAE_ENV=production`; Vite alone with the API stopped.
+- **Result:** `/api/v1/health` through `http://127.0.0.1:5173` returned 200 with the expected JSON; `/` and `/status` return 200 (SPA fallback); `/api/v1/ready` 200 `{"status":"ready","checks":{}}` under gunicorn with one JSON access-log object per request including `correlation_id`; unknown path returned the error envelope; with the API stopped the Vite proxy returned an empty 502, which the client maps to `API_UNAVAILABLE`.
+- **Not covered:** a browser loading the pages.
+
+## TE-018 - Docker build and run: NOT RUN
+- No Docker in the sandbox. `backend/Dockerfile` and `compose.yaml` are unverified. Steps for you: `docs/setup/PHASE_1_VERIFICATION.md` step 5. The CI job `api-image` repeats the check on Linux after you push.
+
+## TE-019 - GitHub Actions workflow
+- **Run:** YAML parse and `actionlint` on `.github/workflows/ci.yml`: no findings.
+- **NOT RUN:** execution on GitHub (needs your push). Action versions and runner labels were verified from the actions' repositories (see `setup/PROVIDER_CHECKLIST.md`).
+
+## TE-020 - Documentation verifier after the governed change (D-028)
+- **Command:** `python3 scripts/verify_phase0.py` in the working tree (with `node_modules`, `.venv`, `dist` present) and in the clean copy.
+- **Result:** 20 passed, 0 failed, 0 warnings. Before the change the verifier failed on a tree with installed dependencies (it scanned `node_modules`, reporting broken links and a token-like test string inside a third-party package) and its scope guard forbade all application code. See D-028 for exactly what changed.
+
 ## Not run
 - Anything requiring Docker, Neo4j, real provider accounts or credentials: none exist yet.
-- No tests exist for application behaviour because no application code exists.
+- Windows execution, Docker, GitHub Actions and real-browser checks for Phase 1: see TE-018, TE-019 and `setup/PHASE_1_VERIFICATION.md`.

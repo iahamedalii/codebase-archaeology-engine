@@ -26,3 +26,8 @@ Keep this in your password manager or private notes, not in the repository: prov
 - Render: https://render.com/articles/how-much-does-cloud-application-hosting-cost-for-small-businesses and https://render.com/pricing.md
 - Neo4j: https://neo4j.com/docs/aura/quotas-and-limits/ and https://neo4j.com/free-graph-database/
 - Redis: https://redis.io/docs/latest/operate/rc/subscriptions/view-essentials-subscription/essentials-plan-details/
+
+## Verified in Phase 1 (2026-12-03)
+- **GitHub Actions:** latest tags of `actions/checkout`, `actions/setup-node`, `actions/setup-python` are v7 (listed from the actions' GitHub repositories); their `action.yml` at v7 declares a Node 24 runtime and the inputs used (`node-version`, `python-version`, `cache`, `cache-dependency-path`). The workflow passes `actionlint` locally. Runner labels pinned to `ubuntu-24.04` and `windows-2025` because `ubuntu-latest` now points at a newer image. Public-repository minutes are free; no paid feature is used (D-015). **Execution of the workflow is not verified until you push.**
+- **npm / PyPI:** versions and engine/peer constraints in ADR-0008 were read from the registries on 2026-12-03.
+- **Not verifiable from the sandbox:** Docker Hub tags (`python:3.13-slim`); the first `docker build` on your machine is the check.

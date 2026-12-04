@@ -14,7 +14,7 @@ Priority guide: items needed by Phase 0-2 first; items that shape the data model
 |---|---|---|
 | SI-01 | resolved | D-023: the missing document's content is covered by Doc 04 s10, Doc 07 s4, Doc 06 s19 and the provider checklist |
 | SI-02 | resolved | D-018: ADR-0001 approved |
-| SI-03 | decided | D-017 / AM-07: keep the Design Constitution; compatible icon alternative; Phase 1 ADR records the exact approach |
+| SI-03 | resolved | D-017 / AM-07 / ADR-0007: no component or icon library in Phase 1; tokens clear Tailwind defaults; Radix primitives if needed later |
 | SI-04 | open | P-007: pull minimal DB baseline into Phase 3? |
 | SI-05 | resolved | D-010 / ADR-0003 / AM-01 |
 | SI-06 | resolved | D-011 / ADR-0004 / AM-02 |
@@ -27,8 +27,8 @@ Priority guide: items needed by Phase 0-2 first; items that shape the data model
 | SI-13 | decided | D-015 / AM-06: no paid hosting; architecture unchanged; cost evaluation at the deployment phase |
 | SI-14 | decided | D-016 / AM-06: keep Neo4j; design obligations recorded; capacity evaluated at deployment |
 | SI-15 | open | Informational; connection budget in Phase 5 |
-| SI-16 | deferred | Verify each provider at the start of the phase that needs it |
-| SI-17 | partly answered | D-007: Windows 11, Docker installed but unverified; Docker verification at Phase 1; sandbox limits unchanged (see setup/LOCAL_ENVIRONMENT_PLAN.md) |
+| SI-16 | partly resolved | Phase 1 verified npm/PyPI versions and GitHub Actions facts (ADR-0008); other providers are verified in the phase that needs them |
+| SI-17 | partly answered | D-007/D-026: Docker 29.2.1 ran `hello-world`; `docker info` after start not re-run; sandbox still has no Docker (TE-018) |
 | SI-18 | resolved | D-019 / ADR-0002 (ZIP workflow, user-owned Git) / AM-09 |
 | SI-19 | interpretation recorded | Builder interpretation in the traceability matrix |
 | SI-20 | open | Resolved per owning phase through OpenAPI |

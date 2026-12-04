@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens (Design Constitution, Doc 05 s3). Tailwind's default palette, radii and shadows are
+ * cleared on purpose so that only the tokens below can be used: neutral surfaces, one restrained
+ * accent, semantic status colours, small radii and no shadows.
+ */
+@theme {
+  --color-*: initial;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f6f6f5;
+  --color-border: #d9d9d6;
+  --color-border-strong: #a9a9a4;
+  --color-ink: #1b1b1a;
+  --color-ink-secondary: #52524e;
+  --color-accent: #1f4e79;
+  --color-accent-ink: #ffffff;
+  --color-status-ok: #1d6b3a;
+  --color-status-warn: #8a5a00;
+  --color-status-error: #a3261f;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace;
+
+  --text-*: initial;
+  --text-title: 1.5rem;
+  --text-heading: 1.125rem;
+  --text-body: 1rem;
+  --text-secondary: 0.875rem;
+  --text-meta: 0.8125rem;
+
+  --radius-*: initial;
+  --radius-none: 0;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+
+  --shadow-*: initial;
+
+  --spacing: 0.25rem;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    margin: 0;
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.55;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

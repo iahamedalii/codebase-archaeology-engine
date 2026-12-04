@@ -43,6 +43,9 @@ Section references use the spec's own numbering ("Doc 03 s10.7" = Document 03 se
 - **Original text affected:** PRD section 11 and Doc 02 s4.1 (shadcn/ui "where appropriate") versus Doc 05 s2 (no Lucide icons).
 - **Effective rule:** the Design Constitution stands; the implementation uses a compatible icon approach, recorded in a Phase 1 ADR.
 
+### AM-07 implementation note (Phase 1)
+Implemented by ADR-0007: no component or icon library; Tailwind defaults cleared in favour of Design Constitution tokens. No change to the amendment itself.
+
 ### AM-08 - Development platform
 - **Decision:** D-007. **Type:** Clarifies.
 - **Original text affected:** Doc 07 step 1 and step 8; Doc 02 s16.1.

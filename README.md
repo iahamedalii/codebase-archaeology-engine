@@ -8,7 +8,7 @@ It is a portfolio and learning project. It is an exploration tool: it does not m
 
 ## Current status
 
-**Phase 0 - repository and decision baseline (approved 2026-12-01). Phase 1 has not started.** This repository currently contains documentation, governance and tracking only. There is **no application code yet**; nothing here can be run except the Phase 0 verification script. See [`docs/09_Project_Status_and_Continuity.md`](docs/09_Project_Status_and_Continuity.md).
+**Phase 1 - local skeleton and reproducibility: implemented, awaiting your verification.** Phase 0 was approved on 2026-12-01. The repository now contains a runnable skeleton: a Flask API (`/api/v1/health`, `/api/v1/ready`, the error envelope, correlation IDs, structured logs) and a React frontend (shell, routing, design tokens, a live system-status page). **There is no repository analysis, login, database, queue or AI yet**; those arrive in later phases (see the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md)).
 
 ## Source of truth
 
@@ -50,12 +50,36 @@ Modular monolith (Flask API + separate RQ worker), React/TypeScript/Vite fronten
 
 You (the owner) manage Git and GitHub. The AI builder delivers a complete project ZIP at the end of each phase (no `.git`, no secrets, with `SNAPSHOT_MANIFEST.sha256`); you update your folder, review, commit and push. At the start of each phase you provide the latest snapshot (`python scripts/snapshot.py make`). Details: [`docs/adr/0002-workspace-persistence-and-delivery.md`](docs/adr/0002-workspace-persistence-and-delivery.md) and [`docs/setup/LOCAL_ENVIRONMENT_PLAN.md`](docs/setup/LOCAL_ENVIRONMENT_PLAN.md).
 
-## Verify Phase 0
+## Quick start (Windows 11 PowerShell, macOS or Linux)
 
-Requires Python 3.9+ (standard library only):
+Requirements: Python 3.12 or 3.13, Node.js 22.13+ (or 24+), npm, Git. Docker is optional.
 
-```bash
-python3 scripts/verify_phase0.py      # on Windows: python scripts\verify_phase0.py
+```powershell
+python scripts/dev.py doctor     # checks your tool versions
+python scripts/dev.py setup      # creates .venv, installs backend and frontend dependencies from the locks
+python scripts/dev.py api        # terminal 1: API on http://127.0.0.1:5000
+python scripts/dev.py web        # terminal 2: frontend on http://127.0.0.1:5173
+```
+
+Open <http://127.0.0.1:5173> and choose "System status". The Vite dev server forwards `/api` to the Flask API, so the browser sees one origin and no CORS setup is needed locally. On macOS/Linux use `python3` instead of `python` if `python` is not found.
+
+Run every check (lint, format, types, tests, production build) for both halves:
+
+```powershell
+python scripts/dev.py check
+```
+
+Optional configuration: copy `.env.example` to `.env` (backend) and `frontend/.env.example` to `frontend/.env`. Both files are git-ignored; every value has a safe default.
+
+Optional container check of the API image (needs Docker Desktop running): `docker compose up --build`, then open <http://127.0.0.1:8000/api/v1/health>. Stop with `Ctrl+C` then `docker compose down`.
+
+Step-by-step verification with expected output: [`docs/setup/PHASE_1_VERIFICATION.md`](docs/setup/PHASE_1_VERIFICATION.md). Where the code lives: [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md).
+
+## Verify the documentation baseline
+
+```powershell
+python scripts/verify_phase0.py   # specification checksums, links, decision cross-references, scope guard
+python scripts/snapshot.py verify # compare this folder with SNAPSHOT_MANIFEST.sha256 (only meaningful in an unmodified snapshot)
 ```
 
 ## License

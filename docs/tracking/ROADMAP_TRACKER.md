@@ -1,13 +1,13 @@
 # Roadmap tracker
 
-Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-01 (Phase 0 approved).
+Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-03 (Phase 1 implemented).
 
-**Current phase: none active. Phase 0 is APPROVED (2026-12-01, D-025). Phase 1 has not started: it waits for you to finish your own setup (Python, Node, Docker) and to tell me explicitly to begin.**
+**Current phase: 1 - IMPLEMENTED, awaiting your verification and approval (D-026). Phase 2 has not started.** Sandbox checks are VERIFIED (TE-013 to TE-017, TE-020); Windows, Docker and GitHub Actions checks are NOT RUN and listed in `../setup/PHASE_1_VERIFICATION.md`.
 
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Repository and decision baseline | APPROVED (2026-12-01) |
-| 1 | Local skeleton and reproducibility | NOT STARTED |
+| 1 | Local skeleton and reproducibility | IMPLEMENTED (awaiting your verification) |
 | 2 | Early deployment and CI/CD groundwork | NOT STARTED |
 | 3 | Authentication and account boundary | NOT STARTED |
 | 4 | PostgreSQL data foundations | NOT STARTED |
@@ -65,6 +65,20 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 **Gate:** a clean clone installs and runs from the documented steps; basic tests and lint pass; the user verifies locally.
 **Approved decisions to honor:** D-007 Windows-compatible scripts only (no bash-only tooling); D-017/SI-03 icon approach recorded in an ADR; Docker verified with the user before Compose is relied on; delivered ZIPs exclude `.git` and secrets (D-019); Python 3.9+ is needed on your machine for `scripts/snapshot.py`; you provide the latest snapshot at phase start.
 **Needs from the user:** P-005 (OS, Docker). **Watch:** SI-03 (shadcn/ui vs the no-Lucide rule), SI-17.
+
+**Status (2026-12-03): IMPLEMENTED.** Task rows:
+
+| Task | Status | Evidence / note |
+|---|---|---|
+| Flask application factory, `Settings`, `/api/v1`, health vs readiness, error envelope, correlation IDs, JSON/console logging | VERIFIED (sandbox) | TE-014, TE-017; Windows NOT RUN |
+| React + TS + Vite + Tailwind, routing, tokens, live status page, API client | VERIFIED (sandbox) | TE-015, TE-017; browser rendering NOT RUN |
+| Lint, format, type-check, test runners; `scripts/dev.py` (no bash) | VERIFIED (sandbox) | TE-014, TE-015, TE-016; Windows NOT RUN |
+| `.env.example` (placeholders only), `frontend/.env.example` | IMPLEMENTED | secret scan clean (TE-020) |
+| Dockerfile, `compose.yaml`, `.dockerignore` | IMPLEMENTED | Docker NOT RUN (TE-018) |
+| CI smoke workflow | IMPLEMENTED | YAML and actionlint clean; execution NOT RUN (TE-019) |
+| README setup steps, module map, ADR-0007 to ADR-0009 | IMPLEMENTED | `MODULE_MAP.md`, `setup/PHASE_1_VERIFICATION.md` |
+| User verification on Windows 11 | NOT RUN | steps in `setup/PHASE_1_VERIFICATION.md` |
+
 
 ## Phase 2 - Early deployment and CI/CD
 **Scope:** deploy minimal frontend + API; environments/secrets; CI for lint/type/test/build; manual deploy trigger.

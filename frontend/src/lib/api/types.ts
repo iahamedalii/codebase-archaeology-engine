@@ -1,0 +1,22 @@
+/**
+ * Hand-written mirror of backend/openapi/openapi.json (Phase 1). `operations.test.ts` fails if the
+ * set of operations here drifts from the contract. A generator (e.g. openapi-typescript) is deferred:
+ * its current release requires TypeScript 5, while this project pins TypeScript 6 (see ADR-0008).
+ */
+export interface Health {
+  status: "ok";
+  service: string;
+  version: string;
+}
+
+export interface Readiness {
+  status: "ready" | "not_ready";
+  checks: Record<string, "ok" | "fail">;
+}
+
+export interface ErrorBody {
+  code: string;
+  message: string;
+  details: Record<string, unknown> | null;
+  correlation_id: string | null;
+}

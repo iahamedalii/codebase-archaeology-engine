@@ -1,0 +1,7 @@
+# Direct runtime dependencies (ranges are intentional; requirements.txt is the exact lock).
+# Verified against PyPI on 2026-12-03.
+flask>=3.1.3,<3.2
+pydantic>=2.14.4,<3
+pydantic-settings>=2.16.3,<3
+# gunicorn does not run on Windows; it is used only inside the Linux container.
+gunicorn>=27.0.1,<28 ; sys_platform != 'win32'

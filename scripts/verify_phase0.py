@@ -43,9 +43,15 @@ def sha_lf(p):
     return hashlib.sha256(Path(p).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
+# Directories that are never part of the project snapshot (mirrors EXCLUDE_DIRS in snapshot.py), so the
+# checks give the same answer in a clean checkout and in a working tree with installed dependencies.
+SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache",
+             ".mypy_cache", ".ruff_cache", "dist", "build", "coverage", ".vite"}
+
+
 def all_files():
     for p in ROOT.rglob("*"):
-        if p.is_file() and ".git" not in p.relative_to(ROOT).parts:
+        if p.is_file() and not SKIP_DIRS & set(p.relative_to(ROOT).parts[:-1]):
             yield p
 
 
@@ -154,9 +160,12 @@ check(".gitattributes normalises line endings", "eol=lf" in read(ROOT / ".gitatt
 
 # 9. scope guard
 code_ext = {".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".cpp", ".cc", ".h", ".hpp", ".sql"}
+# Phase 0 allowed no application code. Since Phase 0 approval (D-025) and Phase 1 authorisation, code is
+# allowed only in scripts/, backend/ and frontend/ (Phase 1 scope). Anything elsewhere is still an offender.
+allowed_code_roots = {"scripts", "backend", "frontend"}
 offenders = [str(p.relative_to(ROOT)) for p in all_files()
-             if p.suffix in code_ext and p.relative_to(ROOT).parts[0] != "scripts"]
-check("scope guard: no application code in Phase 0", not offenders, ", ".join(offenders))
+             if p.suffix in code_ext and p.relative_to(ROOT).parts[0] not in allowed_code_roots]
+check("scope guard: application code only in scripts/, backend/, frontend/", not offenders, ", ".join(offenders[:10]))
 
 # 10. cross-references (decisions, amendments, ADRs, evidence)
 nonspec = [p for p in all_files() if p.suffix == ".md" and "spec" not in p.relative_to(ROOT).parts]

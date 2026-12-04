@@ -43,26 +43,26 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | FR-18 | Saved analyses and analysis versions | P4, P8, P9 | Reopen does not re-run; comparison scope SI-09 [AM-02, AM-04] | NOT STARTED | - |
 | FR-19 | Quotas and abuse controls | P4, P5, P6, P12 | Concurrency tests; policy SI-07 [AM-03: 2 per rolling 24h default, configurable; accounting approved, D-022] | NOT STARTED | - |
 | FR-20 | User settings and integrations | P3, P6 | Installation status/revocation tests [AM-04, AM-05] | NOT STARTED | - |
-| FR-21 | Error, limitation and status communication | P1, P9, every phase | Error envelope; coverage/limitation display | NOT STARTED | - |
+| FR-21 | Error, limitation and status communication | P1, P9, every phase | Error envelope; coverage/limitation display | IN PROGRESS | P1 part (error envelope, safe messages) VERIFIED in sandbox: TE-014, TE-015; limitation/coverage display still pending (P9) |
 
 ## Non-functional requirements
 
 | ID | Requirement | Phase(s) | Verification approach / note | Status | Evidence |
 |---|---|---|---|---|---|
-| NFR-01 | Modular maintainability | P1 onward | Module-boundary review each phase | NOT STARTED | - |
-| NFR-02 | Integration consistency | Every phase gate | Vertical-slice integration checks | NOT STARTED | - |
+| NFR-01 | Modular maintainability | P1 onward | Module-boundary review each phase | IN PROGRESS | P1 part: module map + import-boundary test VERIFIED: TE-014 |
+| NFR-02 | Integration consistency | Every phase gate | Vertical-slice integration checks | IN PROGRESS | P1 part: frontend client checked against the OpenAPI contract, VERIFIED: TE-014, TE-015, TE-017 |
 | NFR-03 | Reliability and recovery | P5, P8, P13 | Crash/recovery/cancel tests [AM-02] | NOT STARTED | - |
 | NFR-04 | Reproducibility | P4, P6, P8 | Commit/engine/config recorded per run | NOT STARTED | - |
 | NFR-05 | Security | Every phase, P13 | Security tests; secret scan | NOT STARTED | - |
 | NFR-06 | Privacy | P6, P8, P12, P13 | Policy decisions SI-05, SI-08 [AM-01, AM-04] | NOT STARTED | - |
 | NFR-07 | Performance and resource management | P6, P7, P10, P13 | Configurable limits + resource tests | NOT STARTED | - |
-| NFR-08 | Scalability within project scope | P1, P5 | Separate API/worker processes | NOT STARTED | - |
-| NFR-09 | Observability | P1, P5, P13 | Structured logs, correlation IDs, health | NOT STARTED | - |
-| NFR-10 | Compatibility and portability | P1, P2 | Env config, reproducible setup, no builder lock-in | NOT STARTED | - |
-| NFR-11 | Documentation | Every phase | Docs updated per phase | NOT STARTED | - |
-| NFR-12 | Testing | Every phase, P13 | Test layers per Doc 07 | NOT STARTED | - |
-| NFR-13 | Deployment | P2, P14 | Early deploy; release runbook | NOT STARTED | - |
-| NFR-14 | User experience consistency | P9, P10 | Design Constitution checklist | NOT STARTED | - |
+| NFR-08 | Scalability within project scope | P1, P5 | Separate API/worker processes | IN PROGRESS | P1 part: API entry point and shared-code layout only; worker is P5 |
+| NFR-09 | Observability | P1, P5, P13 | Structured logs, correlation IDs, health | IN PROGRESS | P1 part: structured logs, correlation IDs, health/readiness VERIFIED: TE-014, TE-017; worker visibility pending (P5) |
+| NFR-10 | Compatibility and portability | P1, P2 | Env config, reproducible setup, no builder lock-in | IN PROGRESS | P1 part: env-driven config, locked installs, `dev.py`, no builder lock-in; Windows run NOT RUN |
+| NFR-11 | Documentation | Every phase | Docs updated per phase | IN PROGRESS | P1 docs updated (README, MODULE_MAP, ADR-0007 to 0009, verification guide) |
+| NFR-12 | Testing | Every phase, P13 | Test layers per Doc 07 | IN PROGRESS | P1 test runners and 53 tests VERIFIED in sandbox: TE-014, TE-015; other layers pending |
+| NFR-13 | Deployment | P2, P14 | Early deploy; release runbook | IN PROGRESS | P1 groundwork: Dockerfile, Compose, CI file IMPLEMENTED; Docker and CI NOT RUN (TE-018, TE-019) |
+| NFR-14 | User experience consistency | P9, P10 | Design Constitution checklist | IN PROGRESS | P1 part: tokens implemented per ADR-0007 (TE-015); full checklist at P9/P10 |
 
 ## Product-level acceptance criteria (PRD section 12)
 

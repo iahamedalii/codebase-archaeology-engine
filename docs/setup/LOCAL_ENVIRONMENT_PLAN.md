@@ -38,15 +38,8 @@ git push -u origin main
 
 Until Python is installed (a Phase 1 prerequisite), steps 2 and 5 can be skipped for Phase 0: say "unchanged since delivery, hash <sha256>" and re-upload the delivered ZIP.
 
-## Docker verification (run at Phase 1 start; paste the output, never any secrets)
-```
-docker --version
-docker compose version
-docker info
-docker run --rm hello-world
-wsl --status
-```
-What to look for: the first two print versions. `docker info` printing a Server section means the Docker engine is running; an error about connecting to the daemon means Docker Desktop is not running. `hello-world` prints a short success message. Docker Desktop on Windows commonly uses the WSL 2 backend, so `wsl --status` helps me diagnose problems; I will interpret the output rather than assume.
+## Docker verification (reported at Phase 1 start, 2026-12-03)
+Your environment report: Git 2.51.0, Python 3.13.7, Node v22.19.0, npm 11.8.0, Docker 29.2.1, Compose v5.0.2, WSL2 default Ubuntu. `docker run --rm hello-world` succeeded after Docker Desktop finished starting; the first `docker info` ran before startup and failed with an API connection error. **`docker info` has not been re-run since.** Please run it and report it (see `PHASE_1_VERIFICATION.md` step 5). Phase 1 does not depend on Docker: the native path (`python scripts/dev.py ...`) is primary (ADR-0009).
 
 ## Windows considerations I will design for
 - No bash-only scripts; cross-platform tooling (Python, npm scripts, PowerShell where needed) and documented commands for PowerShell.

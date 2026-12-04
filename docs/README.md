@@ -15,9 +15,11 @@
 | `tracking/TEST_EVIDENCE.md` | Every verification command actually run, with date and result. |
 | `tracking/KNOWN_ISSUES.md` | Known defects and limitations. |
 | `tracking/phase-reports/` | One report per phase in the Document 08 section 11 format. |
+| `MODULE_MAP.md` | Where code lives, the allowed import directions (enforced by a test), request lifecycle. |
+| `setup/PHASE_1_VERIFICATION.md` | Step-by-step Windows verification of Phase 1 with expected output. |
 | `setup/WORKSPACE_CAPABILITIES.md` | What the AI builder's working environment can and cannot do (verified). |
 | `setup/LOCAL_ENVIRONMENT_PLAN.md` | Windows 11 + Docker plan, who does what, your Git/update workflow, Docker verification. |
-| `../scripts/verify_phase0.py`, `../scripts/snapshot.py` | Phase 0 verification; snapshot build/verify/changes for the ZIP workflow. |
+| `../scripts/verify_phase0.py`, `../scripts/snapshot.py`, `../scripts/dev.py` | Documentation baseline checks; snapshot build/verify/changes for the ZIP workflow; cross-platform developer commands. |
 | `setup/PROVIDER_CHECKLIST.md` | External services, when each is needed, what is verified, what the user must do. |
 
 ## Authority order

@@ -1,0 +1,88 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GitHub Codebase Archaeology Engine API",
+    "version": "0.1.0",
+    "description": "Phase 1 contract: health, readiness and the shared error envelope. Hand-maintained; the endpoint set is checked against the Flask URL map by backend/tests/test_openapi_contract.py."
+  },
+  "servers": [{ "url": "/api/v1" }],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Liveness: is the process running? Touches no dependency.",
+        "responses": {
+          "200": {
+            "description": "The process is alive.",
+            "headers": { "X-Correlation-ID": { "$ref": "#/components/headers/CorrelationId" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "operationId": "getReadiness",
+        "summary": "Readiness: can the process do useful work? Runs registered dependency checks.",
+        "responses": {
+          "200": {
+            "description": "Every registered check passed (vacuously true when none are registered).",
+            "headers": { "X-Correlation-ID": { "$ref": "#/components/headers/CorrelationId" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Readiness" } } }
+          },
+          "503": {
+            "description": "At least one check failed. Check names are reported; failure details are not.",
+            "headers": { "X-Correlation-ID": { "$ref": "#/components/headers/CorrelationId" } },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Readiness" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "headers": {
+      "CorrelationId": {
+        "description": "Echo of an accepted X-Correlation-ID request header (8-64 chars of A-Z a-z 0-9 . _ -) or a generated value.",
+        "schema": { "type": "string" }
+      }
+    },
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "required": ["status", "service", "version"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ok"] },
+          "service": { "type": "string" },
+          "version": { "type": "string" }
+        }
+      },
+      "Readiness": {
+        "type": "object",
+        "required": ["status", "checks"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ready", "not_ready"] },
+          "checks": { "type": "object", "additionalProperties": { "type": "string", "enum": ["ok", "fail"] } }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": ["code", "message", "details", "correlation_id"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable machine-readable code, e.g. NOT_FOUND, METHOD_NOT_ALLOWED, PAYLOAD_TOO_LARGE, INTERNAL_ERROR."
+              },
+              "message": { "type": "string", "description": "Safe, human-readable text." },
+              "details": { "type": ["object", "null"] },
+              "correlation_id": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    }
+  }
+}
