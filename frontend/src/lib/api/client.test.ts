@@ -16,12 +16,15 @@ function stubFetch(impl: () => Promise<Response>): ReturnType<typeof vi.fn> {
 describe("api client", () => {
   it("returns parsed health data and calls the versioned URL", async () => {
     const fn = stubFetch(() =>
-      Promise.resolve(jsonResponse({ status: "ok", service: "cae-api", version: "0.1.0" })),
+      Promise.resolve(
+        jsonResponse({ status: "ok", service: "cae-api", version: "0.1.0", commit: null }),
+      ),
     );
     await expect(getHealth()).resolves.toEqual({
       status: "ok",
       service: "cae-api",
       version: "0.1.0",
+      commit: null,
     });
     expect(fn).toHaveBeenCalledWith(
       "/api/v1/health",
@@ -139,5 +142,37 @@ describe("api client", () => {
   it("still treats a 503 from /health as an error", async () => {
     stubFetch(() => Promise.resolve(jsonResponse({ status: "not_ready", checks: {} }, 503)));
     await expect(getHealth()).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe("api client: deployment configuration", () => {
+  it("calls an absolute API URL when VITE_API_BASE_URL is set, ignoring a trailing slash", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "https://api.example.test/api/v1/");
+    const fn = stubFetch(() =>
+      Promise.resolve(
+        jsonResponse({ status: "ok", service: "cae-api", version: "0.1.0", commit: null }),
+      ),
+    );
+    await getHealth();
+    expect(fn).toHaveBeenCalledWith("https://api.example.test/api/v1/health", expect.anything());
+    vi.unstubAllEnvs();
+  });
+
+  it("never sends credentials or cookies cross-origin (bearer tokens only, ADR-0011)", async () => {
+    const fn = stubFetch(() =>
+      Promise.resolve(
+        jsonResponse({ status: "ok", service: "cae-api", version: "0.1.0", commit: null }),
+      ),
+    );
+    await getHealth();
+    const init = fn.mock.calls[0]?.[1] as RequestInit;
+    expect(init.credentials).toBeUndefined(); // fetch default: "same-origin", so no cross-site cookies
+  });
+
+  it("accepts a health body whose commit is a string and rejects one that omits it", async () => {
+    stubFetch(() =>
+      Promise.resolve(jsonResponse({ status: "ok", service: "cae-api", version: "0.1.0" })),
+    );
+    await expect(getHealth()).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
   });
 });

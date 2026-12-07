@@ -25,13 +25,14 @@ ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = "SNAPSHOT_MANIFEST.sha256"
 EXCLUDE_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache",
                 ".mypy_cache", ".ruff_cache", "dist", "build", "coverage", "htmlcov", ".vite", "tmp",
-                ".workspaces", ".idea", "secrets"}
+                ".workspaces", ".idea", "secrets", ".wrangler"}
 EXCLUDE_SUFFIXES = {".pem", ".key", ".p12", ".pyc", ".pyo", ".log", ".zip"}
 EXCLUDE_NAMES = {".DS_Store", "Thumbs.db", ".coverage"}
 SECRET_PATTERNS = [re.compile(p) for p in (
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----", r"\bgh[pousr]_[A-Za-z0-9]{30,}\b", r"\bgithub_pat_[A-Za-z0-9_]{30,}\b",
     r"\b(?:sk|xai)-[A-Za-z0-9]{20,}\b", r"\bAKIA[0-9A-Z]{16}\b",
-    r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")]
+    r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}",
+    r"api\.render\.com/deploy/srv-[A-Za-z0-9]+\?key=[A-Za-z0-9_-]{16,}")]
 
 
 def excluded(rel):
@@ -45,6 +46,10 @@ def excluded(rel):
         return True
     if name == ".env" or (name.startswith(".env.") and name != ".env.example"):
         return True
+    if name == ".dev.vars" or name.startswith(".dev.vars."):  # Wrangler's local secrets file
+        return True
+    if fnmatch.fnmatch(name, "probe-*.json") or fnmatch.fnmatch(name, "render-logs*"):  # proxy procedure
+        return True  # (they contain client IP addresses)
     if Path(name).suffix.lower() in EXCLUDE_SUFFIXES or fnmatch.fnmatch(name, "credentials*.json"):
         return True
     return False

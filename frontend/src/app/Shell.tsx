@@ -1,5 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 
+import { HostingNotice } from "../features/system/HostingNotice";
+
 const linkClass = ({ isActive }: { isActive: boolean }): string =>
   `text-secondary underline-offset-4 ${isActive ? "font-semibold underline" : "text-ink-secondary hover:underline"}`;
 
@@ -25,6 +27,7 @@ export function Shell() {
           </nav>
         </div>
       </header>
+      <HostingNotice />
       <main id="main" className="mx-auto max-w-4xl px-4 py-8">
         <Outlet />
       </main>

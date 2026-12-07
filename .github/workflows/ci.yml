@@ -1,5 +1,7 @@
-# Smoke CI for Phase 1: lint, type-check, test and build both halves, plus a container health check.
-# Action versions and runner labels were verified on 2026-12-03 (docs/setup/PROVIDER_CHECKLIST.md).
+# CI: lint, type-check, test and build both halves, check the container the way Render runs it, and
+# check the deployment configuration. Also called by deploy.yml (workflow_call) so the exact commit
+# being deployed passes the same checks. Action versions and runner labels were verified on
+# 2026-12-03 (docs/setup/PROVIDER_CHECKLIST.md).
 name: CI
 
 on:
@@ -7,12 +9,21 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Commit to check out; empty means the event's own commit."
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # github.workflow is the caller's name when called from deploy.yml, so a deploy's CI run never
+  # cancels (or is cancelled by) the push CI run for the same branch.
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,6 +42,8 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
@@ -54,6 +67,8 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -67,30 +82,101 @@ jobs:
       - run: npm run build
 
   api-image:
-    name: API container health check
+    name: API container (started the way Render starts it)
     runs-on: ubuntu-24.04
+    env:
+      # What the container must report as its build: the commit under test.
+      EXPECTED_COMMIT: ${{ inputs.ref || github.sha }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
       - name: Build image
         run: docker build -f backend/Dockerfile -t cae-api:ci .
-      - name: Start container and probe /health and /ready
+      - name: Start with PORT and RENDER_GIT_COMMIT set by the platform
         run: |
-          docker run -d --name cae-api -p 127.0.0.1:8000:8000 cae-api:ci
-          for i in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:8000/api/v1/health; then break; fi
+          docker run -d --name cae-api -p 127.0.0.1:10000:10000 \
+            -e PORT=10000 -e RENDER_GIT_COMMIT="$EXPECTED_COMMIT" \
+            -e CAE_CORS_ALLOWED_ORIGINS=https://cae-web.example.workers.dev \
+            cae-api:ci
+          for _ in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:10000/api/v1/health; then break; fi
             sleep 1
           done
-          curl -fsS http://127.0.0.1:8000/api/v1/health
-          curl -fsS http://127.0.0.1:8000/api/v1/ready
+      - name: Health reports the platform commit, and ready answers
+        run: |
+          curl -fsS http://127.0.0.1:10000/api/v1/health | tee /tmp/health.json
+          python3 -c "import json; d = json.load(open('/tmp/health.json')); assert d['commit'] == '$EXPECTED_COMMIT', d"
+          curl -fsS http://127.0.0.1:10000/api/v1/ready
+      - name: CORS allows the configured origin and refuses another
+        run: |
+          allowed=$(curl -sS -o /dev/null -w '%{http_code}' -X OPTIONS \
+            -H 'Origin: https://cae-web.example.workers.dev' -H 'Access-Control-Request-Method: GET' \
+            http://127.0.0.1:10000/api/v1/health)
+          denied=$(curl -sS -o /dev/null -w '%{http_code}' -X OPTIONS \
+            -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: GET' \
+            http://127.0.0.1:10000/api/v1/health)
+          echo "allowed origin preflight: $allowed; other origin preflight: $denied"
+          [ "$allowed" = "204" ] && [ "$denied" = "403" ]
+      - name: The container logged no errors (the non-root user has no home directory)
+        run: |
+          docker logs cae-api > /tmp/container.log 2>&1
+          if grep -E '\[ERROR\]|Traceback|Control server error' /tmp/container.log; then
+            echo "::error::The container logged an error while starting and serving."
+            exit 1
+          fi
+          echo "no errors in the container log"
+      - name: A wildcard CORS origin stops the container at startup
+        run: |
+          code=0
+          timeout 90 docker run --rm -e CAE_CORS_ALLOWED_ORIGINS='*' cae-api:ci > /tmp/bad.log 2>&1 || code=$?
+          echo "exit code: $code"
+          [ "$code" -ne 0 ] && [ "$code" -ne 124 ]
+          grep -q "invalid CORS origin" /tmp/bad.log
       - name: Container logs
         if: always()
         run: docker logs cae-api
+
+  deploy-config:
+    name: Deployment configuration
+    runs-on: ubuntu-24.04
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build the frontend for a (placeholder) absolute API URL and demo-tier hosting
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: https://api.example.test/api/v1
+          VITE_HOSTING_TIER: demo
+        run: |
+          npm ci
+          npm run build
+      - name: The build embeds the API URL and the hosting notice, and ships the headers file
+        working-directory: frontend
+        run: |
+          grep -rq "https://api.example.test/api/v1" dist/assets
+          grep -rq "Demo-tier hosting" dist/assets
+          test -f dist/_headers
+          test -f dist/index.html
+      - name: Wrangler validates the assets configuration (no credentials needed)
+        working-directory: frontend
+        run: npx wrangler deploy --dry-run
 
   tooling:
     name: Repository scripts
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"

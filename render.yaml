@@ -1,0 +1,32 @@
+# Render Blueprint for the API (ADR-0010, ADR-0012). This is the only service Render hosts.
+#
+# Deployments are NOT triggered by pushes. autoDeployTrigger is "off", and the only deploy path is
+# the manual GitHub Actions workflow (.github/workflows/deploy.yml), which calls this service's
+# deploy hook with an explicit commit. See docs/setup/DEPLOYMENT.md.
+#
+# plan: free is TEMPORARY, demo-tier hosting (D-031): the service sleeps after 15 minutes without
+# traffic and takes about a minute to wake. Changing the plan is a paid change and needs the
+# owner's explicit approval first (D-029).
+services:
+  - type: web
+    name: cae-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: CAE_ENV
+        value: production
+      - key: CAE_LOG_FORMAT
+        value: json
+      # Trust no forwarded header until the proxy chain is established (ADR-0011, D-032).
+      - key: CAE_TRUSTED_PROXY_COUNT
+        value: "0"
+      # The frontend's exact origin, e.g. https://cae-web.<your-subdomain>.workers.dev. It depends
+      # on your Cloudflare account, so it is entered in the Render dashboard, never committed.
+      - key: CAE_CORS_ALLOWED_ORIGINS
+        sync: false

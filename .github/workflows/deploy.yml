@@ -1,0 +1,169 @@
+# Manual production deployment (ADR-0012, D-033). The ONLY thing that deploys this project.
+#
+# * Trigger: workflow_dispatch only. There is no push, pull_request or schedule trigger.
+# * Render's own auto-deploy is off (render.yaml) and Cloudflare's Git integration stays
+#   disconnected, so nothing else can deploy a second time.
+# * Order: validate the commit -> run the full CI on that exact commit -> WAIT for approval of the
+#   `production` environment -> deploy the API -> prove the API runs that commit -> deploy the
+#   frontend -> smoke-test both together.
+# * Roll back by running this workflow again with an earlier commit of main (see
+#   docs/setup/DEPLOYMENT.md section 10).
+#
+# Secrets and variables live on the `production` GitHub Environment, never in the repository:
+#   secrets:   RENDER_DEPLOY_HOOK_URL, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+#   variables: API_ORIGIN (https://<service>.onrender.com), WEB_ORIGIN (the workers.dev URL),
+#              HOSTING_TIER ("demo" while on the free plan)
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: >-
+          Full 40-character commit SHA to deploy. Leave empty to deploy the current head of main.
+          To roll back, enter an earlier commit of main.
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: Resolve and validate the commit
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Only the main branch may deploy
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run this workflow from the main branch (it was started from $GITHUB_REF)."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Resolve the commit and require it to be part of main
+        id: resolve
+        env:
+          INPUT_REF: ${{ inputs.ref }} # passed through the environment, never interpolated into the script
+        run: |
+          set -euo pipefail
+          target="${INPUT_REF:-$GITHUB_SHA}"
+          if ! [[ "$target" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The commit must be a full 40-character lowercase hex SHA."
+            exit 1
+          fi
+          git cat-file -e "${target}^{commit}" 2>/dev/null || { echo "::error::Unknown commit."; exit 1; }
+          git merge-base --is-ancestor "$target" origin/main || {
+            echo "::error::That commit is not part of main."
+            exit 1
+          }
+          echo "sha=$target" >> "$GITHUB_OUTPUT"
+          echo "Deploying $target"
+
+  ci:
+    name: CI on the commit to deploy
+    needs: resolve
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.resolve.outputs.sha }}
+
+  deploy:
+    name: Deploy to production
+    needs: [resolve, ci]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment:
+      name: production
+      url: ${{ vars.WEB_ORIGIN }}
+    env:
+      SHA: ${{ needs.resolve.outputs.sha }}
+      API_ORIGIN: ${{ vars.API_ORIGIN }}
+      WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
+      HOSTING_TIER: ${{ vars.HOSTING_TIER }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check the production environment is configured
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=""
+          for name in API_ORIGIN WEB_ORIGIN HOSTING_TIER; do
+            [ -n "${!name}" ] || missing="$missing variable:$name"
+          done
+          [ -n "$HOOK" ] || missing="$missing secret:RENDER_DEPLOY_HOOK_URL"
+          [ -n "$CF_TOKEN" ] || missing="$missing secret:CLOUDFLARE_API_TOKEN"
+          [ -n "$CF_ACCOUNT" ] || missing="$missing secret:CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error::The production environment is missing:$missing"
+            exit 1
+          fi
+          case "$API_ORIGIN" in https://*) ;; *) echo "::error::API_ORIGIN must be an https origin."; exit 1 ;; esac
+          case "$WEB_ORIGIN" in https://*) ;; *) echo "::error::WEB_ORIGIN must be an https origin."; exit 1 ;; esac
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Deploy the API (Render deploy hook, pinned to this commit)
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          set -euo pipefail
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 60 -X POST \
+            "${RENDER_DEPLOY_HOOK_URL}&ref=${SHA}")
+          echo "Render deploy hook answered HTTP $status"
+          case "$status" in 2??) ;; *) echo "::error::Render rejected the deploy hook call."; exit 1 ;; esac
+
+      - name: Prove the API is running this commit (waits for the build and for the cold start)
+        run: |
+          python3 scripts/smoke_test.py --api-only \
+            --api-origin "$API_ORIGIN" --web-origin "$WEB_ORIGIN" \
+            --expect-commit "$SHA" --deploy-timeout 900
+
+      - name: Build the frontend for this API
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: ${{ vars.API_ORIGIN }}/api/v1
+          VITE_HOSTING_TIER: ${{ vars.HOSTING_TIER }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Deploy the frontend (Cloudflare Workers Static Assets)
+        working-directory: frontend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --tag "${SHA:0:12}" --message "Deploy ${SHA}"
+
+      - name: Smoke-test the API and the frontend together
+        run: |
+          python3 scripts/smoke_test.py \
+            --api-origin "$API_ORIGIN" --web-origin "$WEB_ORIGIN" --expect-commit "$SHA"
+
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "### Deployed"
+            echo "- Commit: \`$SHA\`"
+            echo "- API: $API_ORIGIN"
+            echo "- Web: $WEB_ORIGIN"
+            echo "- Hosting tier: $HOSTING_TIER"
+          } >> "$GITHUB_STEP_SUMMARY"

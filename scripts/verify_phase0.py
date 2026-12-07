@@ -46,7 +46,7 @@ def sha_lf(p):
 # Directories that are never part of the project snapshot (mirrors EXCLUDE_DIRS in snapshot.py), so the
 # checks give the same answer in a clean checkout and in a working tree with installed dependencies.
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache",
-             ".mypy_cache", ".ruff_cache", "dist", "build", "coverage", ".vite"}
+             ".mypy_cache", ".ruff_cache", "dist", "build", "coverage", ".vite", ".wrangler"}
 
 
 def all_files():
@@ -191,7 +191,7 @@ bad_d = sorted(used_d - set(d_rows))
 bad_p = sorted(x for x in used_p if x not in decision_log)
 check("every referenced D-nnn is defined", not bad_d, str(bad_d))
 check("every referenced P-nnn appears in the decision log", not bad_p, str(bad_p))
-check("every referenced AM-nn is defined", used_am <= amend_ids and len(amend_ids) == 9, f"defined={len(amend_ids)} undefined={sorted(used_am - amend_ids)}")
+check("every referenced AM-nn is defined", used_am <= amend_ids and len(amend_ids) >= 9, f"defined={len(amend_ids)} undefined={sorted(used_am - amend_ids)}")
 bad_adr = sorted(x for x in used_adr if x != "NNNN" and x not in adr_nums)
 check("every referenced ADR-nnnn exists", not bad_adr, str(bad_adr))
 check("every referenced TE-nnn is recorded in TEST_EVIDENCE", used_te <= evidence_ids, f"undefined={sorted(used_te - evidence_ids)}")

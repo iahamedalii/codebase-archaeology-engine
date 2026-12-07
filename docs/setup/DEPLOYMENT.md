@@ -1,0 +1,174 @@
+# Deployment runbook (Phase 2)
+
+How the project is deployed, how to set it up the first time, how to deploy and roll back, and what the limits are. Decisions: [ADR-0010](../adr/0010-hosting-and-deployment-topology.md) (hosting), [ADR-0011](../adr/0011-cross-origin-access-and-client-identity.md) (CORS and client identity), [ADR-0012](../adr/0012-deployment-pipeline-and-rollback.md) (pipeline).
+
+> **Read this first.** The hosting is **temporary demo-tier** hosting (D-031, D-034). The API sleeps when idle and the first request after a quiet period takes about a minute. It is fine for you, friends and recruiters looking at an early build; it is not production-grade hosting. **Nothing here costs money. Do not add a payment card to any account.** If any step asks for a card or offers an upgrade, stop and tell the builder (D-029).
+
+**Never paste a secret into chat, a commit, a screenshot or an issue.** The three secrets below go straight from the provider's page into GitHub's secret form.
+
+## 1. What gets deployed
+
+```mermaid
+flowchart LR
+  B[Browser] -->|HTML, JS, CSS| CF[Cloudflare Workers Static Assets<br/>cae-web, workers.dev]
+  B -->|JSON over HTTPS, CORS allowlist| R[Render free web service<br/>cae-api, Singapore]
+  GH[GitHub Actions: Deploy workflow<br/>manual, approved, on main] -->|deploy hook with ref=commit| R
+  GH -->|wrangler deploy| CF
+```
+
+| Piece | Where | Config in the repository | Secret or per-account value (never committed) |
+|---|---|---|---|
+| Frontend | Cloudflare Workers Static Assets, assets only | `frontend/wrangler.jsonc`, `frontend/public/_headers` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
+| API | Render free web service (Docker) | `render.yaml`, `backend/Dockerfile`, `backend/gunicorn.conf.py` | `RENDER_DEPLOY_HOOK_URL`; `CAE_CORS_ALLOWED_ORIGINS` set in Render |
+| Pipeline | GitHub Actions | `.github/workflows/deploy.yml`, `ci.yml` | the `production` Environment |
+
+Not deployed in this phase: database, queue, worker, graph, authentication, AI, analysis.
+
+## 2. What has and has not been verified
+
+| Verified by the builder (sandbox, Linux) | **Not run** (you run these; steps below) |
+|---|---|
+| Backend 130 tests on Python 3.12 and 3.13; frontend 32 tests; lint, types, format, build | Docker build and run |
+| Real gunicorn with Render-style `PORT` and `RENDER_GIT_COMMIT`; CORS preflight 204 and 403; bad config refuses to start; clean start as an unprivileged user with no home directory (the container's situation, TE-029) | Any Render or Cloudflare account step, any real deployment |
+| Wrangler dry run, and the SPA fallback and headers in Cloudflare's local runtime | GitHub Actions execution, the approval gate, the deploy hook |
+| Smoke test, probe and analyzer end to end against local servers; workflow linting; guard tests | The proxy-chain procedure (section 8) against the real API |
+
+Dashboard menu names below are from provider documentation and may have moved; each step ends with an outcome to check rather than relying on exact labels.
+
+## 3. One-time setup (about 30 minutes, free)
+
+Do the steps in this order: the API's allowed origin depends on the frontend URL, and the frontend build needs the API URL.
+
+### 3.0 Prerequisites
+1. Phase 2 is committed and pushed to `main`, and the `CI` workflow is green (it includes new jobs: container, deployment configuration).
+2. The repository is **public** (GitHub Free environments need that; ADR-0012). Check the repository page shows "Public".
+
+### 3.1 Cloudflare (frontend)
+1. Create a free Cloudflare account (email and password; no card). Turn on two-factor authentication.
+2. In the dashboard open **Workers & Pages** and, if asked, choose your **workers.dev subdomain** (for example `yourname`). Your frontend URL will be `https://cae-web.<subdomain>.workers.dev`. Write it down; this is `WEB_ORIGIN`.
+3. Find your **Account ID** (shown on the Workers & Pages overview or the account home page). This is `CLOUDFLARE_ACCOUNT_ID`.
+4. Create an API token: **My Profile, API Tokens, Create Token**, template **Edit Cloudflare Workers**. Under account resources include only your account. Set an expiry (for example 90 days) and note the date. Copy the token once into your password manager. This is `CLOUDFLARE_API_TOKEN`.
+5. Do **not** connect the repository to Cloudflare (no "Connect to Git", no Workers Builds). Deployment comes only from GitHub Actions.
+- **Check:** you have a subdomain, an account ID and a token stored in your password manager.
+
+### 3.2 Render (API)
+1. Create a free Render account (no card). A free "Hobby" workspace is enough.
+2. **New, Blueprint**, connect GitHub, and grant Render access to **only this repository**. Select the repository and branch `main`. Render reads `render.yaml` and shows one web service `cae-api` on the **Free** plan in **Singapore**.
+3. When Render asks for `CAE_CORS_ALLOWED_ORIGINS`, enter your `WEB_ORIGIN` exactly (for example `https://cae-web.yourname.workers.dev`: https, no trailing slash, no path).
+4. Apply. **If Render asks for a payment method at any point, stop and tell the builder.** Render now builds and deploys the current `main` once; this first deploy is expected (the first Docker build takes several minutes).
+5. Open the service **Settings**. Confirm **Auto-Deploy is Off**; if it shows anything else, set it to Off. Confirm the health check path is `/api/v1/health`.
+6. Copy the service URL (for example `https://cae-api-xxxx.onrender.com`). This is `API_ORIGIN` (no path). If it differs from what you expect, that is fine; use the real one.
+7. In Settings find **Deploy Hook** and copy the URL. This is `RENDER_DEPLOY_HOOK_URL`, a secret (anyone with it can trigger a deploy). Store it in your password manager.
+- **Check (PowerShell):** `python scripts/smoke_test.py --api-origin <API_ORIGIN> --web-origin <WEB_ORIGIN> --api-only` after the first deploy finishes. The frontend is not deployed yet, so only API checks run. It waits for the cold start. Expect `[PASS]` lines for health, ready and the CORS checks.
+
+### 3.3 GitHub (pipeline)
+In the repository: **Settings, Environments, New environment**, name exactly `production`.
+1. **Required reviewers:** add yourself. Leave **Prevent self-review OFF** (you are the only reviewer; otherwise nobody can approve).
+2. **Deployment branches and tags:** select **Selected branches and tags** and add `main`.
+3. If shown, turn **Allow administrators to bypass** off.
+4. **Environment secrets** (add each; paste the value from your password manager into GitHub's form only):
+   - `RENDER_DEPLOY_HOOK_URL`
+   - `CLOUDFLARE_API_TOKEN`
+   - `CLOUDFLARE_ACCOUNT_ID`
+5. **Environment variables** (not secret):
+   - `API_ORIGIN` = the Render URL, https, no path
+   - `WEB_ORIGIN` = the workers.dev URL, https, no path
+   - `HOSTING_TIER` = `demo`
+- **Check:** the three secrets and three variables are listed on the `production` environment page.
+
+## 4. Deploy
+
+1. GitHub, **Actions, Deploy, Run workflow**. Branch `main`. Leave the commit empty to deploy the head of `main`.
+2. The workflow resolves the commit and runs the full CI on it. It then pauses and asks for approval of `production`. Review the commit shown and **Approve**.
+3. It triggers Render, waits until the API reports this exact commit (the first run includes a Docker build and a cold start, up to 15 minutes), builds the frontend for your API URL, deploys it, and smoke-tests both.
+4. Success: the run summary lists the commit and both URLs.
+- **If the very first run reports the frontend URL differs** from `WEB_ORIGIN`, fix `WEB_ORIGIN` in GitHub **and** `CAE_CORS_ALLOWED_ORIGINS` in Render, then run again.
+
+## 5. Verify a deployment yourself (any time)
+
+```powershell
+python scripts/smoke_test.py --api-origin https://<your-api>.onrender.com --web-origin https://cae-web.<subdomain>.workers.dev
+```
+
+Add `--expect-commit <40-char sha>` to require that exact commit. Exit code 0 means every check passed. Then open the frontend in a browser: the demo-tier notice shows under the header; **System status** shows the service, version and a Build line with the first 7 characters of the commit. After the API has been idle 15+ minutes the status page shows the "taking longer than usual" explanation and then the result.
+
+## 6. Configuration reference
+
+| Setting | Where | Value now | Note |
+|---|---|---|---|
+| `CAE_ENV` | Render (`render.yaml`) | `production` | https-only origins enforced |
+| `CAE_CORS_ALLOWED_ORIGINS` | Render dashboard | the frontend origin | exact origin; startup fails if malformed |
+| `CAE_TRUSTED_PROXY_COUNT` | Render (`render.yaml`) | `0` | do not change until section 8 is done |
+| `CAE_LOG_FORWARDED_HEADERS` | Render dashboard (temporary) | unset (off) | only during section 8 |
+| `PORT` | Render sets it | 10000 | gunicorn binds it |
+| `RENDER_GIT_COMMIT` | Render sets it | commit | exposed as `/api/v1/health` `commit` |
+| `VITE_API_BASE_URL`, `VITE_HOSTING_TIER` | built into the frontend by the workflow | API URL, `demo` | build-time only; change means redeploy |
+
+## 7. Logs and health
+
+- API logs: Render dashboard, service, **Logs** (JSON lines with `correlation_id`). Every response carries `X-Correlation-ID`; quote it when reporting a problem.
+- `/api/v1/health` is liveness (process up, reports version and commit). `/api/v1/ready` is readiness (dependencies; there are none yet).
+- Free-plan limits to remember: 750 instance hours per month per workspace (one service fits), sleeps after 15 idle minutes, ephemeral disk, and Render may restart it at any time.
+
+## 8. Proxy-chain procedure (before any feature relies on client IP addresses)
+
+Goal: find out, with controlled tests, how Render and any proxies in front of it present the client address, so that `CAE_TRUSTED_PROXY_COUNT` can be set safely later (ADR-0011). **Until you complete this and the result is recorded in ADR-0011, the count stays 0**, and a single experiment is never enough. You need two networks with different public IP addresses (for example home Wi-Fi and a phone hotspot). Do this before Phase 5 (rate limits) at the latest.
+
+1. In Render, add `CAE_LOG_FORWARDED_HEADERS=true` to the service environment and let it restart.
+2. On network A, note your public IP (any "what is my IP" page), then run:
+   `python scripts/probe_proxy_chain.py --api-origin https://<your-api>.onrender.com --out probe-home.json`
+3. Switch to network B, note that IP, and run the same with `--out probe-mobile.json`. A third network is welcome.
+4. In Render **Logs**, copy the log lines that contain `probe-` (or use any export Render offers) into a local text file, `render-logs.txt`. These contain your IP addresses: **do not commit or share these files**.
+5. Run: `python scripts/analyze_proxy_logs.py --logs render-logs.txt --run probe-home.json=<IP A> --run probe-mobile.json=<IP B>`
+6. Read the result.
+   - `NOT ESTABLISHED` with reasons: keep the count at 0. Fix what the reasons say (for example too few samples, missing log lines) and repeat.
+   - `candidate trusted-proxy count = N`: this is evidence, not a setting. Compare it with Render's current documentation, then tell the builder the output so the decision is recorded in ADR-0011. Only then set `CAE_TRUSTED_PROXY_COUNT=N` in Render and re-run steps 2 to 5; with the setting on, the log's `flask_remote_addr` must equal your real IP for every probe, including those with forged headers.
+7. Remove `CAE_LOG_FORWARDED_HEADERS` from Render and delete `probe-*.json` and `render-logs.txt`.
+
+## 9. Secrets: rotation and revocation
+
+| Secret | Rotate or revoke |
+|---|---|
+| `RENDER_DEPLOY_HOOK_URL` | Render service Settings: regenerate the hook, update the GitHub secret. If it is ever exposed, regenerate immediately. |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare **My Profile, API Tokens**: roll or delete the token, update the GitHub secret. Set a calendar reminder for its expiry. |
+| `CLOUDFLARE_ACCOUNT_ID` | Identifier, not a credential; stored as a secret only to keep it out of logs. |
+| Render and Cloudflare GitHub access | GitHub **Settings, Applications**: review what each can read; remove if unused. |
+
+If a secret was committed or pasted anywhere: revoke it first, then tell the builder. The snapshot tool's secret scan also flags Render hook URLs.
+
+## 10. Rollback
+
+**Preferred (tested design, not yet run on real providers):** run **Actions, Deploy, Run workflow** with the **commit** input set to an earlier commit of `main` (find it in `git log`). It runs CI on that commit, waits for your approval, redeploys the API at that commit, proves it, rebuilds and redeploys the frontend, and smoke-tests. Commits from before Phase 2 cannot be deployed this way.
+
+**Faster, provider-side (not exercised):**
+- API: Render dashboard, service, **Events or Deploys**, roll back to a recent previous deploy (Render keeps only the most recent ones).
+- Frontend: Cloudflare dashboard, the `cae-web` Worker, **Deployments**, roll back to a previous version.
+After a provider-side rollback, the repository and the live version differ; run the workflow for the commit you want to keep so they agree again.
+
+No database exists yet, so there are no data migrations to reverse. From Phase 4 on, rollback must account for migrations (ADR to come).
+
+## 11. Troubleshooting
+
+| Symptom | Likely cause and what to check |
+|---|---|
+| Status page says the API "could not be reached" right after idle | Cold start. Wait about a minute; the page waits up to 90 seconds. |
+| Status page says "could not be reached" and the API is up | CORS: `CAE_CORS_ALLOWED_ORIGINS` does not exactly equal the frontend origin (scheme, host, no slash). Run the smoke test; `cors_allows_the_web_origin` fails. Browsers hide the real reason. |
+| Frontend loads but calls the wrong API | The build used a different `VITE_API_BASE_URL`. Smoke check `web_bundle_points_at_the_api` fails. Fix `API_ORIGIN` and redeploy. |
+| Workflow fails at "Check the production environment is configured" | A secret or variable is missing on the `production` environment (the message names it). |
+| Workflow never asks for approval | `production` environment missing or required reviewers not set; or the repository is private on GitHub Free. |
+| Deploy workflow says the commit is not part of main | Only commits already on `main` may be deployed. Push first. |
+| "Render rejected the deploy hook call" | Hook regenerated or service deleted; copy the current hook into the GitHub secret. |
+| API deploy "gave up" waiting for the commit | Build failed or is slow: read Render's deploy log. The Docker build on the free tier can be slow; run the workflow again. |
+| `wrangler deploy` authentication error | Token expired, wrong account, or missing permission. Recreate with the **Edit Cloudflare Workers** template for your account. |
+| Container log shows `Control server error ... Permission denied: '/home/...'` | Gunicorn's control socket wants a home directory the non-root user does not have. It is disabled in `backend/gunicorn.conf.py` (D-038); if it reappears, that setting was removed or overridden. |
+| Container will not start; log shows `invalid CORS origin` | The allowlist has a path, trailing slash, wildcard, or (in production) `http://`. |
+| After a deploy, one tab shows a blank page | Stale tab requesting an old asset (it gets HTML). Hard refresh. |
+| Render asks for a card or to upgrade | Stop. Do not add one. Tell the builder (D-029). |
+
+## 12. Cost and upgrade gate
+
+Current cost: **$0**. Nothing paid may be enabled without your explicit approval (D-029). At the hosting decision gate (before Phase 5 and before real external-user functionality, D-031) the builder will present measured needs and options with fixed prices; the likely first paid step is Render Starter at $7 per service per month (always-on, no sleep), and the worker needs a paid plan regardless. Changing `plan:` in `render.yaml` is the only code change for the API upgrade.
+
+## 13. Known limits of this deployment
+
+Sleeps when idle; may restart anytime; ephemeral disk; no Content-Security-Policy yet (KI-08); stale-tab asset behaviour during rollout (KI-10); no monitoring or alerting beyond provider logs; single environment (no staging); the proxy chain is not established (ADR-0011); free-tier terms can change, so re-verify before relying on them.

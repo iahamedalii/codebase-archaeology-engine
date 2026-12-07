@@ -83,8 +83,26 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 ## Phase 2 - Early deployment and CI/CD
 **Scope:** deploy minimal frontend + API; environments/secrets; CI for lint/type/test/build; manual deploy trigger.
 **Gate:** deployed frontend/API reachable, config safe, deployment documented, CI runs on changes; alternatives recorded and approved if a provider cannot meet a requirement.
-**Approved decisions to honor:** D-015 free tiers only, no paid subscription; deploy frontend and API only; record alternatives if a free tier cannot meet a requirement.
-**Needs from the user:** accounts for chosen hosts; P-006. **Watch:** SI-13.
+**Approved decisions to honor:** D-029 (no paid service or usage-based billing without explicit approval; supersedes the cost posture of D-015), D-030 to D-034, D-035 (project purpose and standards); deploy frontend and API only; no auth, database, queue, graph, AI or analysis.
+**Needs from the user:** free Cloudflare and Render accounts (no card), the GitHub `production` environment and three secrets (guided in `setup/DEPLOYMENT.md`). **Watch:** SI-13, SI-16.
+
+**Status (2026-12-05): IMPLEMENTED, awaiting your verification.** Plan and decisions approved 2026-12-05 (D-029 to D-034, ADR-0010 to ADR-0012). Task rows:
+
+| Task | Status | Evidence / note |
+|---|---|---|
+| Hosting reassessment: Render, Vercel, Cloudflare Pages vs Workers, Fly.io, Cloud Run, VPS; costs and limits | VERIFIED (provider docs read) | ADR-0010; `setup/PROVIDER_CHECKLIST.md` |
+| API: exact-origin CORS (`app/api/cors.py`), startup validation, preflight, `Vary: Origin`, no credentials | VERIFIED (sandbox) | TE-021, TE-023; 16 CORS tests |
+| API: `CAE_TRUSTED_PROXY_COUNT` (default 0) with `ProxyFix`; temporary forwarded-header diagnostic; probe and analyzer scripts | VERIFIED (sandbox); **procedure NOT RUN on the real deployment** | TE-021, TE-026; ADR-0011 status NOT ESTABLISHED |
+| API: `/api/v1/health` reports the build `commit`; OpenAPI and frontend types updated | VERIFIED (sandbox) | TE-021, TE-022 |
+| Container: `gunicorn.conf.py` binds `$PORT`, maps `RENDER_GIT_COMMIT`; fail-fast on bad config; control socket disabled so the non-root user needs no home directory | VERIFIED with real gunicorn as an unprivileged user (sandbox); Docker run by you found the control-socket error, fixed 2026-12-06 (D-038, KI-14); **rebuild to be re-run by you** | TE-023, TE-029 |
+| Frontend: demo-tier notice, wake-up explanation, 90 s status timeout, Build line | VERIFIED (sandbox, jsdom); browser NOT RUN | TE-022 |
+| Frontend: Workers Static Assets config, `_headers`, Wrangler pinned and locked | VERIFIED in Cloudflare's local runtime; **real deploy NOT RUN** | TE-024 |
+| `render.yaml` (free, Singapore, auto-deploy off, no secrets) | VERIFIED by guard tests; **Render NOT RUN, not schema-validated by Render** | TE-025 |
+| `deploy.yml` manual pipeline with approval gate; `ci.yml` extended (reusable, container, deployment-config) | `actionlint` clean, guard and mutation tests; **GitHub Actions NOT RUN** | TE-025, TE-027 |
+| `scripts/smoke_test.py` | VERIFIED end to end against local servers; real deployment NOT RUN | TE-026 |
+| Runbook, rollback, verification guide, ADR-0010 to ADR-0012, provider checklist, README, module map | IMPLEMENTED | `setup/DEPLOYMENT.md`, `setup/PHASE_2_VERIFICATION.md` |
+| Phase 1 approval and Windows/Docker/CI verification | USER-VERIFIED | D-035 |
+| First real deployment, approval gate, smoke test, rollback rehearsal | **NOT RUN (yours)** | `setup/PHASE_2_VERIFICATION.md` E, F |
 
 ## Phase 3 - Authentication and account boundary
 **Scope:** Supabase Auth (Google + GitHub login), API token validation, local account mapping, `/users/me`, authorization helpers, login/logout UI.

@@ -22,6 +22,12 @@ htmlcov/
 
 # Node / frontend
 node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+# Files produced by the proxy-chain procedure contain client IP addresses
+probe-*.json
+render-logs*
 dist/
 build/
 coverage/

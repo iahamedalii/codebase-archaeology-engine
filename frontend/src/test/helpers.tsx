@@ -16,7 +16,8 @@ export function jsonResponse(
   });
 }
 
-export const HEALTH = { status: "ok", service: "cae-api", version: "0.1.0" };
+export const COMMIT = "0123456789abcdef0123456789abcdef01234567";
+export const HEALTH = { status: "ok", service: "cae-api", version: "0.1.0", commit: COMMIT };
 export const READY = { status: "ready", checks: {} };
 
 /** Stubs fetch with a handler keyed by URL path suffix. */

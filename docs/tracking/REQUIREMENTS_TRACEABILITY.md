@@ -14,7 +14,7 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | FR-19 | AM-03 (ADR-0005) | Default two new analyses per rolling 24 hours for registered free users, configurable; outcome-based accounting rules approved (D-022) |
 | FR-18, FR-20, NFR-06 | AM-04 (ADR-0006) | Retention, deletion cascade, disconnect keeps analyses |
 | FR-01, FR-20 | AM-05 | Installation ownership validation mandatory |
-| NFR-13 | AM-06 | No paid hosting approved; topology is a target, not a commitment |
+| NFR-13 | AM-06, AM-10 | Topology is a target; Phase 2 hosting is Cloudflare (frontend) and Render Free (API, temporary); paid services need explicit approval (D-029) |
 | NFR-10 | AM-08 | Windows 11 primary development platform |
 | NFR-10, NFR-11 | AM-09 | ZIP delivery without `.git`; user owns Git; snapshot manifest verification |
 | FR-12, NFR-14 | AM-07 | Design Constitution unchanged; compatible icon approach |
@@ -53,15 +53,15 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | NFR-02 | Integration consistency | Every phase gate | Vertical-slice integration checks | IN PROGRESS | P1 part: frontend client checked against the OpenAPI contract, VERIFIED: TE-014, TE-015, TE-017 |
 | NFR-03 | Reliability and recovery | P5, P8, P13 | Crash/recovery/cancel tests [AM-02] | NOT STARTED | - |
 | NFR-04 | Reproducibility | P4, P6, P8 | Commit/engine/config recorded per run | NOT STARTED | - |
-| NFR-05 | Security | Every phase, P13 | Security tests; secret scan | NOT STARTED | - |
+| NFR-05 | Security | Every phase, P13 | Security tests; secret scan | IN PROGRESS | P2 part: CORS exact-origin policy, forwarded headers untrusted by default, baseline security headers, secrets only in the GitHub Environment, secret scan extended to deploy hooks (TE-023, TE-025, TE-028); authn/authz, SSRF, injection and the rest pending |
 | NFR-06 | Privacy | P6, P8, P12, P13 | Policy decisions SI-05, SI-08 [AM-01, AM-04] | NOT STARTED | - |
 | NFR-07 | Performance and resource management | P6, P7, P10, P13 | Configurable limits + resource tests | NOT STARTED | - |
 | NFR-08 | Scalability within project scope | P1, P5 | Separate API/worker processes | IN PROGRESS | P1 part: API entry point and shared-code layout only; worker is P5 |
-| NFR-09 | Observability | P1, P5, P13 | Structured logs, correlation IDs, health | IN PROGRESS | P1 part: structured logs, correlation IDs, health/readiness VERIFIED: TE-014, TE-017; worker visibility pending (P5) |
-| NFR-10 | Compatibility and portability | P1, P2 | Env config, reproducible setup, no builder lock-in | IN PROGRESS | P1 part: env-driven config, locked installs, `dev.py`, no builder lock-in; Windows run NOT RUN |
+| NFR-09 | Observability | P1, P5, P13 | Structured logs, correlation IDs, health | IN PROGRESS | P1 part USER-VERIFIED. P2: health reports the deployed commit; temporary forwarded-header diagnostic; smoke test; worker visibility pending (P5) |
+| NFR-10 | Compatibility and portability | P1, P2 | Env config, reproducible setup, no builder lock-in | IN PROGRESS | P1 part USER-VERIFIED on Windows 11 (D-035). P2: container is host-portable (`PORT`, `CAE_*`), deployment config separated from code; backend also verified on Python 3.13 (TE-021) |
 | NFR-11 | Documentation | Every phase | Docs updated per phase | IN PROGRESS | P1 docs updated (README, MODULE_MAP, ADR-0007 to 0009, verification guide) |
-| NFR-12 | Testing | Every phase, P13 | Test layers per Doc 07 | IN PROGRESS | P1 test runners and 53 tests VERIFIED in sandbox: TE-014, TE-015; other layers pending |
-| NFR-13 | Deployment | P2, P14 | Early deploy; release runbook | IN PROGRESS | P1 groundwork: Dockerfile, Compose, CI file IMPLEMENTED; Docker and CI NOT RUN (TE-018, TE-019) |
+| NFR-12 | Testing | Every phase, P13 | Test layers per Doc 07 | IN PROGRESS | 162 automated tests (130 backend, 32 frontend) pass in the sandbox: TE-021, TE-022, TE-029; new layers: deployment-configuration guard tests with mutation checks, script end-to-end tests (TE-025, TE-026); other layers pending |
+| NFR-13 | Deployment | P2, P14 | Early deploy; release runbook | IN PROGRESS | P1 groundwork USER-VERIFIED (D-035). P2: manual approved pipeline, Render and Cloudflare configuration, runbook and rollback IMPLEMENTED; sandbox checks TE-021 to TE-027; real deployment, Docker, Actions NOT RUN (yours, `PHASE_2_VERIFICATION.md`) |
 | NFR-14 | User experience consistency | P9, P10 | Design Constitution checklist | IN PROGRESS | P1 part: tokens implemented per ADR-0007 (TE-015); full checklist at P9/P10 |
 
 ## Product-level acceptance criteria (PRD section 12)

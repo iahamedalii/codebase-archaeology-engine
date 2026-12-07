@@ -1,4 +1,4 @@
-# Module map (Phase 1)
+# Module map (Phase 2)
 
 Only modules that exist are listed. Directories from Document 02 sections 3.2 and 4.2 (`application/`, `domain/`, `persistence/`, `integrations/`, `analysis/`, `workers/`, most `features/`) are created in the phase that needs them, not before.
 
@@ -13,9 +13,11 @@ Only modules that exist are listed. Directories from Document 02 sections 3.2 an
 | `app/observability/` | JSON/console log formatters, correlation-ID ContextVar, readiness registry | nothing in `app` except `version`, no Flask |
 | `app/api/context.py` | Typed accessors for objects attached to the Flask app | `config`, `observability` |
 | `app/api/errors.py` | Error envelope, `ApiError`, handlers for HTTP and unexpected errors | `observability` |
-| `app/api/middleware.py` | Correlation ID in/out, access log, `nosniff` | `observability` |
+| `app/api/middleware.py` | Correlation ID in/out, access log, `nosniff`; optional temporary forwarded-header diagnostics | `api.context`, `observability` |
+| `app/api/cors.py` | Exact-origin CORS and preflight (ADR-0011); a no-op when no origins are configured | `api.context`, `api.errors` |
 | `app/api/v1/` | Blueprint mounted at `/api/v1`; `health.py` has `/health` and `/ready` | `api`, `config`, `observability` |
-| `openapi/openapi.json` | Hand-maintained API contract (Phase 1: health, ready, error envelope) | n/a |
+| `openapi/openapi.json` | Hand-maintained API contract (health with `commit`, ready, error envelope, CORS note) | n/a |
+| `gunicorn.conf.py` | Container server settings: binds `$PORT`, worker count, maps `RENDER_GIT_COMMIT` to `CAE_BUILD_COMMIT` (the one place that reads platform variables), disables the unused control socket (D-038) | n/a (not part of `app`) |
 | `tests/` | pytest; `test_module_boundaries.py` enforces the "may import" column above | n/a |
 
 The import rules are enforced by a test that reads source files; a violation fails the build.
@@ -33,9 +35,23 @@ The import rules are enforced by a test that reads source files; a violation fai
 |---|---|
 | `main.tsx` | Mounts React with the query client and router |
 | `app/` | `routes.tsx` (route table), `Shell.tsx` (header, nav, skip link, `<main>`), `queryClient.ts` |
-| `features/system/` | Home, System status, Not found pages |
+| `features/system/` | Home, System status (with the "waking up" explanation and Build line), Not found, `HostingNotice` (demo-tier disclosure), `useAfterDelay` |
 | `lib/api/` | The only code that calls `fetch`: `client.ts` (timeout, envelope to `ApiError`), `operations.ts` (typed calls), `types.ts`, `errors.ts` |
 | `styles/index.css` | Design tokens (Tailwind v4 `@theme`) |
 | `test/` | Vitest setup and helpers |
 
 Client/server boundary: pages never call `fetch` or build URLs; they use TanStack Query with functions from `lib/api`. Server data lives in the query cache, not in global client state.
+
+## Deployment files (Phase 2)
+
+| Path | Responsibility |
+|---|---|
+| `render.yaml` | Render Blueprint for the API: free plan, Singapore, Docker, auto-deploy off, no secrets |
+| `frontend/wrangler.jsonc` | Cloudflare Workers Static Assets: assets only, SPA fallback |
+| `frontend/public/_headers` | Baseline security headers and immutable caching for `/assets/*` |
+| `.github/workflows/ci.yml` | CI; also callable by the deploy workflow (`workflow_call`) |
+| `.github/workflows/deploy.yml` | The only deployment path: manual, approved, on `main` (ADR-0012) |
+| `scripts/smoke_test.py` | Post-deployment checks: API, CORS, frontend, bundle target, commit |
+| `scripts/probe_proxy_chain.py`, `scripts/analyze_proxy_logs.py` | Controlled proxy-chain procedure (ADR-0011) |
+| `backend/tests/test_deployment_config.py` | Guard tests over the real deployment files |
+

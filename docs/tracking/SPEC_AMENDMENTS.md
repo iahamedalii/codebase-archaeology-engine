@@ -36,7 +36,7 @@ Section references use the spec's own numbering ("Doc 03 s10.7" = Document 03 se
 ### AM-06 - Hosting and Neo4j posture
 - **Decision:** D-015, D-016. **Type:** Defers + Clarifies.
 - **Original text affected:** Doc 07 step 9 and PRD section 11 (provisional deployment topology); Doc 02 s16.2; Doc 06 Phase 2 and Phase 5 deployment aspects; Doc 07 step 6.
-- **Effective rule:** the Vercel/Render/Supabase/Aura/Redis topology is a target, not a commitment. No paid hosting is approved. Local development infrastructure is used where appropriate. Phase 2 may deploy frontend and API on free tiers only; the worker is deployed only after a cost decision. Neo4j and the separate worker stay.
+- **Effective rule:** the Vercel/Render/Supabase/Aura/Redis topology is a target, not a commitment. (The cost posture "no paid hosting is approved" was superseded on 2026-12-05 by D-029 / AM-10; the frontend host changed to Cloudflare, AM-10.) Local development infrastructure is used where appropriate. Phase 2 may deploy frontend and API on free tiers only; the worker is deployed only after a cost decision. Neo4j and the separate worker stay.
 
 ### AM-07 - Icon library
 - **Decision:** D-017. **Type:** Clarifies.
@@ -56,3 +56,10 @@ Implemented by ADR-0007: no component or icon library; Tailwind defaults cleared
 - **Original text affected:** audit addendum s5 (complete repository delivered as one downloadable archive) and s6 (workspace verification); Doc 08 s4.1 (the builder inspects "Git status/history" before each phase) and s12; Project Instructions s4; Doc 07 s5 (local runbook).
 - **Effective rule:** the archive is the complete project without `.git` and without credentials, with a per-file manifest. The user owns every Git operation. Inspection of Git status and history is replaced by snapshot verification (`scripts/snapshot.py verify`), the tracking documents, and Git output the user pastes when needed.
 - **Downstream:** each phase report lists removed files and suggested commit messages; Python (3.9+) is a Phase 1 prerequisite on the user's machine for the snapshot script.
+
+### AM-10 - Phase 2 hosting, cost policy and deployment pipeline
+- **Decision / ADR:** D-029 to D-034 / ADR-0010, ADR-0011, ADR-0012. **Type:** Replaces (frontend host, cost posture) + Decides.
+- **Original text affected:** PRD s11 and Doc 02 s16.2 (Vercel for the frontend); Doc 07 step 9 and 9.1 (frontend deployment on Vercel, environment variables, redirect allowlists), 9.2 (API deployment: CORS and allowed origins), 9.5 (CI/CD secrets); Doc 06 s5 (deployment workflow and manual trigger); AM-06 (cost posture); Doc 04 s6 (error codes: adds `CORS_ORIGIN_NOT_ALLOWED`) and s7.2-style health payloads (adds `commit`).
+- **Effective rule:** the frontend is hosted on Cloudflare Workers Static Assets (assets only), the API on a Render free web service temporarily for Phases 2 to 4 (reassessment gate before Phase 5 and before real external-user functionality). Cross-origin access uses an exact-origin allowlist; CORS is never authentication; trusted proxy count defaults to 0 until established by controlled tests. Deployments happen only through one manual, approved GitHub Actions workflow. No paid service or usage-based billing may be activated without the user's explicit approval. Document 07's reference to "Vercel or approved static/web provider" is satisfied by this approval.
+- **Downstream:** `/api/v1/health` returns `commit`; the frontend shows a demo-tier notice; a hosting decision gate is scheduled at the start of Phase 5.
+

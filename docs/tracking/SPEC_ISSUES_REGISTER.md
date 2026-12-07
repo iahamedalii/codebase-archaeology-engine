@@ -24,10 +24,10 @@ Priority guide: items needed by Phase 0-2 first; items that shape the data model
 | SI-10 | open | P-012 |
 | SI-11 | narrowed | Narrowed by D-010 (AM-01): no search over whole-file bodies; confirm at Phase 10 design |
 | SI-12 | decided | D-014 / AM-05: validation is mandatory; design ADR at start of Phase 6 (P-013) |
-| SI-13 | decided | D-015 / AM-06: no paid hosting; architecture unchanged; cost evaluation at the deployment phase |
+| SI-13 | decided (Phase 2 evaluation done; Phase 5 gate open) | D-015 / AM-06, superseded in part by D-029 to D-034 / AM-10: free hosting for Phases 2 to 4, reassessment before Phase 5; worker host still to be decided with measured RAM |
 | SI-14 | decided | D-016 / AM-06: keep Neo4j; design obligations recorded; capacity evaluated at deployment |
 | SI-15 | open | Informational; connection budget in Phase 5 |
-| SI-16 | partly resolved | Phase 1 verified npm/PyPI versions and GitHub Actions facts (ADR-0008); other providers are verified in the phase that needs them |
+| SI-16 | partly resolved | Phase 1 verified npm/PyPI versions and GitHub Actions facts (ADR-0008); Phase 2 verified Render, Cloudflare, GitHub Environments, Vercel, Fly.io terms (ADR-0010); Supabase, Redis, Neo4j and xAI are verified in the phase that needs them |
 | SI-17 | partly answered | D-007/D-026: Docker 29.2.1 ran `hello-world`; `docker info` after start not re-run; sandbox still has no Docker (TE-018) |
 | SI-18 | resolved | D-019 / ADR-0002 (ZIP workflow, user-owned Git) / AM-09 |
 | SI-19 | interpretation recorded | Builder interpretation in the traceability matrix |
@@ -120,7 +120,7 @@ Priority guide: items needed by Phase 0-2 first; items that shape the data model
 - **Finding (verified 2026-11-30):** Render's own article states that private services and background workers start at the Starter instance type with no Free tier. Secondary sources give about $7/month for Starter and say free web services spin down after 15 minutes of inactivity with a 30-60 second cold start; these two were not confirmed on Render's official pricing page. Render restructured plans in April 2026 (Hobby $0 workspace, Pro $25/user/month per render.com/pricing.md).
 - **Impact:** Medium: running the worker costs money; a sleeping API affects health checks, polling and demos.
 - **Proposed resolution:** Phase 2 deploys frontend + API on free tiers only. You decide before Phase 5 deployment: pay for a Starter worker, choose another host, or run the worker locally for demos. I will re-verify current pricing at that time.
-- **Needed by:** Phase 2 (web), Phase 5 (worker). **Decider:** user (P-006). **Status (2026-12-01): DECIDED** - D-015 / AM-06: no paid hosting; architecture unchanged; cost evaluation at the deployment phase.
+- **Needed by:** Phase 2 (web), Phase 5 (worker). **Decider:** user (P-006). **Status (2026-12-01): DECIDED** - D-015 / AM-06: no paid hosting; architecture unchanged; cost evaluation at the deployment phase. **Update (2026-12-05):** Phase 2 evaluation done (ADR-0010); D-029 replaces the no-paid-hosting posture with an approval rule; Render Free is temporary (D-031). The worker cannot run on a free Render plan (verified), so a paid or alternative host is a Phase 5 gate decision with measured memory needs, for you to approve.
 
 ### SI-14 - Neo4j Aura Free limits cap how many saved analyses can keep a graph
 - **Sources:** Doc 07 step 6; Doc 03 section 17 (analyses are versioned and preserved, each with a graph projection).

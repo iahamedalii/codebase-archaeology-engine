@@ -95,6 +95,57 @@ Rules: `../CONVENTIONS.md` section 4. Only commands that were actually run are l
 - **Command:** `python3 scripts/verify_phase0.py` in the working tree (with `node_modules`, `.venv`, `dist` present) and in the clean copy.
 - **Result:** 20 passed, 0 failed, 0 warnings. Before the change the verifier failed on a tree with installed dependencies (it scanned `node_modules`, reporting broken links and a token-like test string inside a third-party package) and its scope guard forbade all application code. See D-028 for exactly what changed.
 
+## TE-021 - Backend suite, Phase 2 (Python 3.12 and 3.13)
+- **Commands:** `python3 scripts/dev.py check` (project venv, Python 3.12.3); and, in a separate `uv` environment on **Python 3.13.18**: `ruff check .`, `mypy`, `pytest -q` in `backend/`.
+- **Result (both):** ruff clean; mypy "no issues found in 29 source files"; **130 passed** (after the correction in TE-029; 127 before it). 30 files formatted. New or extended files: `test_cors.py` (16), `test_proxy_and_diagnostics.py` (11), `test_config.py` (26), `test_gunicorn_conf.py` (7), `test_gunicorn_runtime.py` (1), `test_health_and_readiness.py` (6), `test_openapi_contract.py` (3), `test_deploy_scripts.py` (20), `test_deployment_config.py` (23); the rest are Phase 1 tests, unchanged except the health assertion.
+- **What this does not show:** Windows, or behaviour behind a real proxy.
+
+## TE-022 - Frontend suite, Phase 2
+- **Commands:** `python3 scripts/dev.py check` (frontend part) and `npm audit` in `frontend/`.
+- **Result:** typecheck, ESLint, Prettier clean; **32 passed** in 4 files (22 from Phase 1 plus the absolute API URL, no-credentials, `commit` contract, slow-API explanation, build commit, and hosting-notice tests); production build succeeds; `npm audit`: 0 vulnerabilities (445 packages after adding Wrangler).
+- **Not run:** a real browser; the tests use jsdom with fake timers for the slow-API case.
+
+## TE-023 - Real gunicorn with Render-style environment (no Docker)
+- **Run in the sandbox (Linux) with the project's actual `gunicorn.conf.py`:** `PORT=10555`, `RENDER_GIT_COMMIT=<40 hex>`, `CAE_ENV=production`, `CAE_CORS_ALLOWED_ORIGINS=https://cae-web.example.workers.dev`.
+- **Observed:** the server listened on 10555; `/api/v1/health` returned `"commit"` equal to the supplied hash; a preflight from the allowed origin returned `204` with `Access-Control-Allow-Origin`, methods, headers, `Max-Age: 600`, `Vary: Origin`; a preflight from another origin returned `403`.
+- **Fail-fast:** `CAE_CORS_ALLOWED_ORIGINS='*'` and `http://x.example` in production each stopped gunicorn with exit code 3 and the validation message ("invalid CORS origin" / "must use https").
+- **Not run:** the Docker image build and container; `docker` is not available here.
+- **Correction (2026-12-06):** this run did **not** show a defect that your Docker verification then found. The sandbox runs as **root**, so gunicorn silently created `/home/cae` and the control-socket error could not occur, and I did not scan the log for errors. See TE-029.
+
+## TE-024 - Cloudflare configuration in the local Workers runtime
+- **Commands:** `npx wrangler deploy --dry-run` (no credentials) and `npx wrangler dev` with `curl` checks, in `frontend/` after `npm run build` (Wrangler 4.171.0).
+- **Observed:** the dry run read the assets directory and exited cleanly; `wrangler dev` reported "Parsed 2 valid header rules"; `/` and `/status` returned 200 with `x-content-type-options`, `x-frame-options: DENY`, `referrer-policy`, `permissions-policy`; a hashed `/assets/*.js` returned `Cache-Control` immutable; a missing `/assets/missing.js` returned `index.html` with 200 (KI-10); `/_headers` was not served as content.
+- **Not run:** any real `wrangler deploy`, workers.dev URL, Free-plan limits, dashboard rollback.
+
+## TE-025 - Deployment guard tests and mutation checks
+- **Command:** `pytest tests/test_deployment_config.py` (23 tests) reading the real `render.yaml`, both workflows, `wrangler.jsonc`, `_headers`, `Dockerfile`, `.gitignore`, `.env.example`.
+- **Mutation checks (real files edited, then restored):** (1) Render `autoDeployTrigger` set to `commit`: 1 test failed as intended; (2) a `push` trigger added to `deploy.yml`: 1 failed; (3) the hook URL echoed and the plan changed to `starter`: 2 failed. All 21 then-existing tests passed after restoring; a 22nd (ignored proxy-procedure outputs) was added afterwards.
+- **Meaning:** these protect the no-duplicate-deployment, no-paid-plan and no-leaked-secret rules; they do not prove how GitHub or Render behave.
+
+## TE-026 - Smoke, probe and analyzer scripts end to end
+- **Command:** `pytest tests/test_deploy_scripts.py` (20 tests). `smoke_test.py` ran over real HTTP against this project's Flask app and a local static server that mimics the deployed frontend.
+- **Passes against a correct deployment**; **fails** (with the specific check named) for missing CORS, a different allowed origin, a different commit, an unreachable API (one result, no further checks), and a bundle built for another API. The analyzer was tested with synthetic Render-style logs: it names a candidate only for two networks with consistent evidence and refuses for one network, a repeated IP, too few samples, a varying position, missing log lines, and forged entries that displace the client IP; the probe's requests all appear, uniquely labelled, in the API's own log.
+- **Not run:** against Render or Cloudflare.
+
+## TE-027 - Workflow linting
+- **Command:** `actionlint` 1.7.12 with `shellcheck` on `.github/workflows/ci.yml` and `deploy.yml`.
+- **Result:** one shellcheck warning (unused loop variable in `ci.yml`) was found and fixed; final run clean (exit 0). **Not run:** execution on GitHub.
+
+## TE-028 - Documentation verifier and snapshot tooling
+- **Command:** `python3 scripts/verify_phase0.py` in the working tree and the clean copy of the delivery; `python3 scripts/snapshot.py make` and `verify`.
+- **Result:** see the delivery verification report next to the ZIP (the ZIP cannot contain its own hash). The tooling change is D-037: `.wrangler/` ignored, `.dev.vars` excluded, deploy-hook URLs flagged by the secret scan, amendment count relaxed to a minimum.
+
+## TE-029 - Control-socket error found by the owner's Docker verification (corrected 2026-12-06)
+- **Report:** `[ERROR] Control server error: [Errno 13] Permission denied: '/home/cae'` in the container log; the process runs as uid 999 `cae`, whose passwd home `/home/cae` does not exist (`useradd --no-create-home`). Health checks kept passing.
+- **Root cause (read from the installed gunicorn 27.0.1 source):** since gunicorn 25.1 a control socket for the `gunicornc` management tool is created by default at `$XDG_RUNTIME_DIR/gunicorn.ctl`, else `$HOME/.gunicorn/gunicorn.ctl`, creating the directories. `/home` is root-owned, so creating `/home/cae` fails. The Dockerfile user line and the gunicorn pin are byte-identical in the Phase 1 snapshot, so this **predates Phase 2**.
+- **Why my evidence missed it:** TE-023 ran as root in the sandbox (gunicorn created `/home/cae`, removed afterwards) and I did not scan the log for errors. That was a gap in my verification, not something the environment hid.
+- **Reproduction (sandbox, uid 999 via `setpriv`, `HOME=/home/cae`, `XDG_RUNTIME_DIR` unset, current config):** the exact error line appeared; `/health` still returned 200.
+- **Fix:** `control_socket_disable = True` in `backend/gunicorn.conf.py` (the socket is unused; no directory needed; Dockerfile permissions unchanged, still non-root, no home directory). Same reproduction afterwards: 0 error lines, no control-socket line, `/health` and `/ready` 200, no directory created.
+- **Automated guards:** `test_the_unused_control_socket_is_disabled` (config flag); `test_gunicorn_runtime.py` starts **real gunicorn** as an unprivileged user with an unusable home, first with gunicorn's defaults (must reproduce the error, or it skips with the log) and then with the project config (must be 200 and error-free, and create no directory). Gunicorn auto-loads `./gunicorn.conf.py`, so the control run passes an explicit empty config (found while building this test). **Mutation check:** with the fix reverted the test fails showing the exact error; restored, it passes. It passes both when run as root (it drops to uid 65534) and as uid 999. A CI step now fails the `api-image` job if the container log contains `[ERROR]`, `Traceback` or `Control server error`, guarded by `test_ci_fails_when_the_container_logs_an_error`.
+- **Result after the fix:** backend 130 passed on Python 3.12 and 3.13; ruff and mypy (29 files) clean; actionlint clean; frontend unchanged (32).
+- **Not run:** the Docker image rebuild and the new CI step (no Docker or Actions here). Re-run `docs/setup/PHASE_2_VERIFICATION.md` section B on Windows.
+
 ## Not run
-- Anything requiring Docker, Neo4j, real provider accounts or credentials: none exist yet.
-- Windows execution, Docker, GitHub Actions and real-browser checks for Phase 1: see TE-018, TE-019 and `setup/PHASE_1_VERIFICATION.md`.
+- **Builder side (no capability here):** Docker build and run, Render, Cloudflare, GitHub Actions execution and the approval gate, the deploy hook, `wrangler deploy`, dashboard rollbacks, a real browser, Windows. Steps for you: `setup/PHASE_2_VERIFICATION.md` sections B to F.
+- **Proxy-chain procedure** against a real deployment: not run (ADR-0011, KI-09).
+- Neo4j, Supabase, Redis, xAI: no such code or accounts exist yet.

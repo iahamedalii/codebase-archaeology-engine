@@ -8,7 +8,9 @@ It is a portfolio and learning project. It is an exploration tool: it does not m
 
 ## Current status
 
-**Phase 1 - local skeleton and reproducibility: implemented, awaiting your verification.** Phase 0 was approved on 2026-12-01. The repository now contains a runnable skeleton: a Flask API (`/api/v1/health`, `/api/v1/ready`, the error envelope, correlation IDs, structured logs) and a React frontend (shell, routing, design tokens, a live system-status page). **There is no repository analysis, login, database, queue or AI yet**; those arrive in later phases (see the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md)).
+**Phase 2 - early deployment and CI/CD groundwork: implemented, awaiting your verification.** Phase 0 was approved on 2026-12-01 and Phase 1 on 2026-12-04. The repository contains a runnable skeleton (a Flask API with `/api/v1/health` and `/api/v1/ready`, the error envelope, correlation IDs, structured logs; a React frontend with a live system-status page) and now a deployment setup: exact-origin CORS, a container that runs the way Render runs it, a Cloudflare Workers Static Assets configuration for the frontend, and one manual, approved GitHub Actions workflow that deploys both. **There is no repository analysis, login, database, queue or AI yet**; those arrive in later phases (see the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md)).
+
+**Hosting honesty.** The deployed API runs on Render's free plan as *temporary* demo-tier hosting: it sleeps when idle and the first request after a quiet period takes about a minute. That is acceptable for early testing and is not production-grade hosting. The reassessment gate, costs and limits are in [ADR-0010](docs/adr/0010-hosting-and-deployment-topology.md). Nothing paid is enabled without the owner's explicit approval (D-029).
 
 ## Source of truth
 
@@ -61,7 +63,7 @@ python scripts/dev.py api        # terminal 1: API on http://127.0.0.1:5000
 python scripts/dev.py web        # terminal 2: frontend on http://127.0.0.1:5173
 ```
 
-Open <http://127.0.0.1:5173> and choose "System status". The Vite dev server forwards `/api` to the Flask API, so the browser sees one origin and no CORS setup is needed locally. On macOS/Linux use `python3` instead of `python` if `python` is not found.
+Open <http://127.0.0.1:5173> and choose "System status". The Vite dev server forwards `/api` to the Flask API, so the browser sees one origin and no CORS setup is needed locally. (Deployed, the browser calls the API directly and the API allows the frontend's exact origin; see [ADR-0011](docs/adr/0011-cross-origin-access-and-client-identity.md).) On macOS/Linux use `python3` instead of `python` if `python` is not found.
 
 Run every check (lint, format, types, tests, production build) for both halves:
 
@@ -74,6 +76,14 @@ Optional configuration: copy `.env.example` to `.env` (backend) and `frontend/.e
 Optional container check of the API image (needs Docker Desktop running): `docker compose up --build`, then open <http://127.0.0.1:8000/api/v1/health>. Stop with `Ctrl+C` then `docker compose down`.
 
 Step-by-step verification with expected output: [`docs/setup/PHASE_1_VERIFICATION.md`](docs/setup/PHASE_1_VERIFICATION.md). Where the code lives: [`docs/MODULE_MAP.md`](docs/MODULE_MAP.md).
+
+## Deploying
+
+Deployment is manual and approved: GitHub Actions, workflow **Deploy**, branch `main`, `production` environment. Setup, first deployment, verification, the proxy-chain procedure, rollback and troubleshooting are in [`docs/setup/DEPLOYMENT.md`](docs/setup/DEPLOYMENT.md); what to verify for Phase 2 is in [`docs/setup/PHASE_2_VERIFICATION.md`](docs/setup/PHASE_2_VERIFICATION.md). Check a deployment with:
+
+```powershell
+python scripts/smoke_test.py --api-origin https://<your-api>.onrender.com --web-origin https://cae-web.<subdomain>.workers.dev
+```
 
 ## Verify the documentation baseline
 

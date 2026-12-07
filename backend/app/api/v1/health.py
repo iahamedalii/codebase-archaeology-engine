@@ -15,7 +15,16 @@ bp = Blueprint("health", __name__)
 @bp.get("/health")
 def health() -> Response:
     settings = get_settings()
-    return jsonify({"status": "ok", "service": settings.service_name, "version": __version__})
+    return jsonify(
+        {
+            "status": "ok",
+            "service": settings.service_name,
+            "version": __version__,
+            # The Git commit this build was made from; null for a local run without one. Lets a
+            # deployment prove which code it is running (see scripts/smoke_test.py).
+            "commit": settings.build_commit,
+        }
+    )
 
 
 @bp.get("/ready")

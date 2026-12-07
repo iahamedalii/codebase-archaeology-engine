@@ -18,11 +18,17 @@ export async function getHealth(options?: RequestOptions): Promise<Health> {
     !isRecord(data) ||
     data["status"] !== "ok" ||
     typeof data["service"] !== "string" ||
-    typeof data["version"] !== "string"
+    typeof data["version"] !== "string" ||
+    (data["commit"] !== null && typeof data["commit"] !== "string")
   ) {
     throw invalid();
   }
-  return { status: "ok", service: data["service"], version: data["version"] };
+  return {
+    status: "ok",
+    service: data["service"],
+    version: data["version"],
+    commit: data["commit"],
+  };
 }
 
 /** /ready answers 503 when not ready; that is a result to display, not a transport failure. */

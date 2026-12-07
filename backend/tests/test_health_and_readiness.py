@@ -1,14 +1,27 @@
 from flask import Flask
 from flask.testing import FlaskClient
 
+from app import create_app
 from app.api.context import get_readiness
+from app.config import Settings
 from app.version import __version__
 
 
 def test_health_is_alive_and_reports_service(client: FlaskClient) -> None:
     response = client.get("/api/v1/health")
     assert response.status_code == 200
-    assert response.get_json() == {"status": "ok", "service": "cae-api", "version": __version__}
+    assert response.get_json() == {
+        "status": "ok",
+        "service": "cae-api",
+        "version": __version__,
+        "commit": None,
+    }
+
+
+def test_health_reports_the_build_commit_when_configured() -> None:
+    app = create_app(Settings(_env_file=None, env="test", build_commit="0123456789abcdef"))
+    body = app.test_client().get("/api/v1/health").get_json()
+    assert body["commit"] == "0123456789abcdef"
 
 
 def test_health_does_not_run_readiness_checks(app: Flask, client: FlaskClient) -> None:

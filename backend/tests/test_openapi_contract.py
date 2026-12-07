@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from flask import Flask
+from flask.testing import FlaskClient
 
 SPEC = Path(__file__).resolve().parent.parent / "openapi" / "openapi.json"
 PREFIX = "/api/v1"
@@ -31,3 +32,11 @@ def test_error_envelope_schema_lists_the_fields_the_code_emits() -> None:
     spec = json.loads(SPEC.read_text(encoding="utf-8"))
     required = spec["components"]["schemas"]["ErrorEnvelope"]["properties"]["error"]["required"]
     assert set(required) == {"code", "message", "details", "correlation_id"}
+
+
+def test_health_schema_requires_the_commit_field_the_code_emits(client: FlaskClient) -> None:
+    spec = json.loads(SPEC.read_text(encoding="utf-8"))
+    health = spec["components"]["schemas"]["Health"]
+    body = client.get(f"{PREFIX}/health").get_json()
+    assert set(health["required"]) == set(body)
+    assert set(health["properties"]) == set(body)

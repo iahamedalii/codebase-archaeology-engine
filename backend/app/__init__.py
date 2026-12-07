@@ -5,8 +5,10 @@
 """
 
 from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.api.context import READINESS_KEY, SETTINGS_KEY
+from app.api.cors import register_cors
 from app.api.errors import register_error_handlers
 from app.api.middleware import register_middleware
 from app.api.v1 import api_v1
@@ -29,7 +31,20 @@ def create_app(settings: Settings | None = None) -> Flask:
     app.extensions[SETTINGS_KEY] = settings
     app.extensions[READINESS_KEY] = ReadinessRegistry()
 
+    if settings.trusted_proxy_count > 0:
+        # Trust exactly this many proxies' X-Forwarded-For entries (counted from the right, where
+        # each proxy appends the address it saw). 0 means no forwarded header is ever trusted.
+        app.wsgi_app = ProxyFix(  # type: ignore[method-assign]
+            app.wsgi_app,
+            x_for=settings.trusted_proxy_count,
+            x_proto=0,
+            x_host=0,
+            x_port=0,
+            x_prefix=0,
+        )
+
     register_middleware(app)
+    register_cors(app)
     register_error_handlers(app)
     app.register_blueprint(api_v1, url_prefix=API_PREFIX)
     return app

@@ -10,7 +10,7 @@ export function HomePage() {
         stated limitations.
       </p>
       <p className="max-w-prose text-secondary text-ink-secondary">
-        This build is the Phase 1 skeleton. Repository analysis is not available yet; only the
+        This build is an early skeleton. Repository analysis is not available yet; only the
         application shell and the API status page exist.
       </p>
       <p>

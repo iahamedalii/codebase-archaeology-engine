@@ -1,0 +1,13 @@
+# Response headers for the static frontend (Cloudflare Workers Static Assets "_headers" file).
+# Vite copies public/ into dist/, which is the assets directory. A Content-Security-Policy is
+# deliberately not set yet: it needs the API origin and a real-browser check (KI-08, Phase 13).
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+
+# Vite fingerprints everything under /assets/, so these files never change under the same name.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

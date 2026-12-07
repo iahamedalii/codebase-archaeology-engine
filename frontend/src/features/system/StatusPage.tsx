@@ -1,6 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { ApiError, getHealth, getReadiness } from "../../lib/api";
+import { useAfterDelay } from "./useAfterDelay";
+
+/**
+ * A sleeping free-tier API takes about a minute to wake (ADR-0010), so these requests wait far
+ * longer than the client's 10 s default, and the page explains the wait after a few seconds.
+ */
+export const WAKE_UP_TIMEOUT_MS = 90_000;
+export const SLOW_NOTICE_AFTER_MS = 4_000;
+
+function SlowNotice() {
+  return (
+    <p role="status" className="text-secondary text-ink-secondary">
+      The API is taking longer than usual to respond. On the free demo hosting it sleeps when idle
+      and can take about a minute to wake up. This page keeps waiting.
+    </p>
+  );
+}
+
+function shortCommit(commit: string | null): string {
+  return commit === null ? "unknown (local run)" : commit.slice(0, 7);
+}
 
 function ErrorLine({ error }: { error: unknown }) {
   const apiError = error instanceof ApiError ? error : null;
@@ -20,13 +41,14 @@ function ErrorLine({ error }: { error: unknown }) {
 export function StatusPage() {
   const health = useQuery({
     queryKey: ["system", "health"],
-    queryFn: ({ signal }) => getHealth({ signal }),
+    queryFn: ({ signal }) => getHealth({ signal, timeoutMs: WAKE_UP_TIMEOUT_MS }),
   });
   const readiness = useQuery({
     queryKey: ["system", "readiness"],
-    queryFn: ({ signal }) => getReadiness({ signal }),
+    queryFn: ({ signal }) => getReadiness({ signal, timeoutMs: WAKE_UP_TIMEOUT_MS }),
   });
   const refreshing = health.isFetching || readiness.isFetching;
+  const slow = useAfterDelay(health.isFetching || readiness.isFetching, SLOW_NOTICE_AFTER_MS);
 
   return (
     <div className="space-y-8">
@@ -43,6 +65,7 @@ export function StatusPage() {
           Health (liveness)
         </h2>
         {health.isPending && <p className="text-secondary text-ink-secondary">Checking…</p>}
+        {slow && (health.isPending || readiness.isPending) && <SlowNotice />}
         {health.isError && <ErrorLine error={health.error} />}
         {health.data && (
           <dl className="grid grid-cols-[8rem_1fr] gap-y-1 text-secondary">
@@ -52,6 +75,8 @@ export function StatusPage() {
             <dd className="font-mono">{health.data.service}</dd>
             <dt className="text-ink-secondary">Version</dt>
             <dd className="font-mono">{health.data.version}</dd>
+            <dt className="text-ink-secondary">Build</dt>
+            <dd className="font-mono">{shortCommit(health.data.commit)}</dd>
           </dl>
         )}
       </section>

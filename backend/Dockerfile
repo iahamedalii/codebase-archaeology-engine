@@ -13,14 +13,16 @@ WORKDIR /srv/backend
 COPY backend/requirements.txt ./
 RUN pip install -r requirements.txt
 
+COPY backend/gunicorn.conf.py ./gunicorn.conf.py
 COPY backend/app ./app
 
 # Run as an unprivileged user.
 RUN useradd --system --no-create-home --shell /usr/sbin/nologin cae
 USER cae
 
+# 8000 locally; a host such as Render supplies its own PORT, which gunicorn.conf.py binds.
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
-    CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
+    CMD ["python", "-c", "import os, urllib.request as u; u.urlopen('http://127.0.0.1:%s/api/v1/health' % os.environ.get('PORT', '8000'), timeout=2)"]
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--access-logfile", "-", "app.wsgi:app"]
+CMD ["gunicorn", "--config", "gunicorn.conf.py", "app.wsgi:app"]

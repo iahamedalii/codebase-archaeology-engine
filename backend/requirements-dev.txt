@@ -53,7 +53,11 @@ pytest==9.2.0
     # via -r backend/requirements-dev.in
 python-dotenv==1.2.4
     # via pydantic-settings
+pyyaml==6.0.4
+    # via -r backend/requirements-dev.in
 ruff==0.17.6
+    # via -r backend/requirements-dev.in
+types-pyyaml==6.0.12.20261122
     # via -r backend/requirements-dev.in
 typing-extensions==4.16.0
     # via
