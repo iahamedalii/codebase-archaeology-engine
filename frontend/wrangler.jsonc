@@ -3,7 +3,7 @@
   // run or bill. Deployed from GitHub Actions with `wrangler deploy` (ADR-0010, ADR-0012); the
   // Cloudflare Git integration ("Workers Builds") must stay disconnected.
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "cae-web",
+  "name": "codeatlas",
   // The runtime behaviour version. Changing it is a deliberate, reviewed act.
   "compatibility_date": "2026-12-05",
   "assets": {

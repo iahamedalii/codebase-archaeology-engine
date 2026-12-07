@@ -2,7 +2,7 @@
 """Post-deployment smoke test for the deployed API and frontend (Document 07 step 10). Stdlib only.
 
   python scripts/smoke_test.py --api-origin https://cae-api.onrender.com \\
-      --web-origin https://cae-web.example.workers.dev [--expect-commit <git sha>]
+      --web-origin https://codeatlas.example.workers.dev [--expect-commit <git sha>]
 
 Add --api-only to judge just the API (the deploy workflow does this before it deploys the web).
 Origins are scheme://host only (no path). The script waits for a sleeping free-tier API to wake

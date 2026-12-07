@@ -10,7 +10,7 @@ How the project is deployed, how to set it up the first time, how to deploy and 
 
 ```mermaid
 flowchart LR
-  B[Browser] -->|HTML, JS, CSS| CF[Cloudflare Workers Static Assets<br/>cae-web, workers.dev]
+  B[Browser] -->|HTML, JS, CSS| CF[Cloudflare Workers Static Assets<br/>codeatlas, workers.dev]
   B -->|JSON over HTTPS, CORS allowlist| R[Render free web service<br/>cae-api, Singapore]
   GH[GitHub Actions: Deploy workflow<br/>manual, approved, on main] -->|deploy hook with ref=commit| R
   GH -->|wrangler deploy| CF
@@ -45,7 +45,7 @@ Do the steps in this order: the API's allowed origin depends on the frontend URL
 
 ### 3.1 Cloudflare (frontend)
 1. Create a free Cloudflare account (email and password; no card). Turn on two-factor authentication.
-2. In the dashboard open **Workers & Pages** and, if asked, choose your **workers.dev subdomain** (for example `yourname`). Your frontend URL will be `https://cae-web.<subdomain>.workers.dev`. Write it down; this is `WEB_ORIGIN`.
+2. In the dashboard open **Workers & Pages** and, if asked, choose your **workers.dev subdomain** (for example `yourname`). Your frontend URL will be `https://codeatlas.<subdomain>.workers.dev`. Write it down; this is `WEB_ORIGIN`.
 3. Find your **Account ID** (shown on the Workers & Pages overview or the account home page). This is `CLOUDFLARE_ACCOUNT_ID`.
 4. Create an API token: **My Profile, API Tokens, Create Token**, template **Edit Cloudflare Workers**. Under account resources include only your account. Set an expiry (for example 90 days) and note the date. Copy the token once into your password manager. This is `CLOUDFLARE_API_TOKEN`.
 5. Do **not** connect the repository to Cloudflare (no "Connect to Git", no Workers Builds). Deployment comes only from GitHub Actions.
@@ -54,7 +54,7 @@ Do the steps in this order: the API's allowed origin depends on the frontend URL
 ### 3.2 Render (API)
 1. Create a free Render account (no card). A free "Hobby" workspace is enough.
 2. **New, Blueprint**, connect GitHub, and grant Render access to **only this repository**. Select the repository and branch `main`. Render reads `render.yaml` and shows one web service `cae-api` on the **Free** plan in **Singapore**.
-3. When Render asks for `CAE_CORS_ALLOWED_ORIGINS`, enter your `WEB_ORIGIN` exactly (for example `https://cae-web.yourname.workers.dev`: https, no trailing slash, no path).
+3. When Render asks for `CAE_CORS_ALLOWED_ORIGINS`, enter your `WEB_ORIGIN` exactly (for example `https://codeatlas.yourname.workers.dev`: https, no trailing slash, no path).
 4. Apply. **If Render asks for a payment method at any point, stop and tell the builder.** Render now builds and deploys the current `main` once; this first deploy is expected (the first Docker build takes several minutes).
 5. Open the service **Settings**. Confirm **Auto-Deploy is Off**; if it shows anything else, set it to Off. Confirm the health check path is `/api/v1/health`.
 6. Copy the service URL (for example `https://cae-api-xxxx.onrender.com`). This is `API_ORIGIN` (no path). If it differs from what you expect, that is fine; use the real one.
@@ -87,7 +87,7 @@ In the repository: **Settings, Environments, New environment**, name exactly `pr
 ## 5. Verify a deployment yourself (any time)
 
 ```powershell
-python scripts/smoke_test.py --api-origin https://<your-api>.onrender.com --web-origin https://cae-web.<subdomain>.workers.dev
+python scripts/smoke_test.py --api-origin https://<your-api>.onrender.com --web-origin https://codeatlas.<subdomain>.workers.dev
 ```
 
 Add `--expect-commit <40-char sha>` to require that exact commit. Exit code 0 means every check passed. Then open the frontend in a browser: the demo-tier notice shows under the header; **System status** shows the service, version and a Build line with the first 7 characters of the commit. After the API has been idle 15+ minutes the status page shows the "taking longer than usual" explanation and then the result.
@@ -142,7 +142,7 @@ If a secret was committed or pasted anywhere: revoke it first, then tell the bui
 
 **Faster, provider-side (not exercised):**
 - API: Render dashboard, service, **Events or Deploys**, roll back to a recent previous deploy (Render keeps only the most recent ones).
-- Frontend: Cloudflare dashboard, the `cae-web` Worker, **Deployments**, roll back to a previous version.
+- Frontend: Cloudflare dashboard, the `codeatlas` Worker, **Deployments**, roll back to a previous version.
 After a provider-side rollback, the repository and the live version differ; run the workflow for the commit you want to keep so they agree again.
 
 No database exists yet, so there are no data migrations to reverse. From Phase 4 on, rollback must account for migrations (ADR to come).

@@ -26,7 +26,7 @@ services:
       # Trust no forwarded header until the proxy chain is established (ADR-0011, D-032).
       - key: CAE_TRUSTED_PROXY_COUNT
         value: "0"
-      # The frontend's exact origin, e.g. https://cae-web.<your-subdomain>.workers.dev. It depends
+      # The frontend's exact origin, e.g. https://codeatlas.<your-subdomain>.workers.dev. It depends
       # on your Cloudflare account, so it is entered in the Render dashboard, never committed.
       - key: CAE_CORS_ALLOWED_ORIGINS
         sync: false

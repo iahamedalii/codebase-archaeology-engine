@@ -82,7 +82,7 @@ Step-by-step verification with expected output: [`docs/setup/PHASE_1_VERIFICATIO
 Deployment is manual and approved: GitHub Actions, workflow **Deploy**, branch `main`, `production` environment. Setup, first deployment, verification, the proxy-chain procedure, rollback and troubleshooting are in [`docs/setup/DEPLOYMENT.md`](docs/setup/DEPLOYMENT.md); what to verify for Phase 2 is in [`docs/setup/PHASE_2_VERIFICATION.md`](docs/setup/PHASE_2_VERIFICATION.md). Check a deployment with:
 
 ```powershell
-python scripts/smoke_test.py --api-origin https://<your-api>.onrender.com --web-origin https://cae-web.<subdomain>.workers.dev
+python scripts/smoke_test.py --api-origin https://<your-api>.onrender.com --web-origin https://codeatlas.<subdomain>.workers.dev
 ```
 
 ## Verify the documentation baseline

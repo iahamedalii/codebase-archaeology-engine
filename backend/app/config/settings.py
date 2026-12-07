@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     max_request_bytes: int = Field(default=1_048_576, ge=1_024, le=16_777_216)
 
     # Cross-origin browser access (ADR-0011). Comma-separated exact origins, e.g.
-    # "https://cae-web.example.workers.dev". Empty (the default) disables CORS entirely. CORS only
+    # "https://codeatlas.example.workers.dev". Empty (the default) disables CORS entirely. CORS only
     # tells a *browser* which sites may read responses; it is not authentication or access control.
     cors_allowed_origins: Annotated[tuple[str, ...], NoDecode] = ()
 
