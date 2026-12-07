@@ -11,7 +11,7 @@ import json
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -90,9 +90,9 @@ def _static_web(site: _Site) -> Iterator[str]:
 
 
 @contextmanager
-def _api(**settings: Any) -> Iterator[str]:
+def _api(wrap: Callable[[Any], Any] | None = None, **settings: Any) -> Iterator[str]:
     app = create_app(Settings(_env_file=None, env="test", log_format="json", **settings))
-    server = make_server("127.0.0.1", 0, app, threaded=True)
+    server = make_server("127.0.0.1", 0, wrap(app) if wrap else app, threaded=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -395,3 +395,135 @@ def test_smoke_test_api_only_stage_skips_the_frontend_checks() -> None:
     assert report.ok, report.results
     assert "api_ready" in names
     assert not any(name.startswith("web_") for name in names)
+
+
+# --- repeated response header lines (found by the first real Render deployment) -----------------
+#
+# Render's edge sends `Vary: Accept-Encoding` as its own header line next to the API's
+# `Vary: Origin`. The smoke test once kept only the last line and reported a false CORS failure.
+
+
+class _AddHeaderLines:
+    """WSGI wrapper that adds response header lines, like a proxy or compression layer would."""
+
+    def __init__(self, app: Any, lines: list[tuple[str, str]], *, first: bool = False) -> None:
+        self.app, self.lines, self.first = app, lines, first
+
+    def __call__(self, environ: Any, start_response: Any) -> Any:
+        def start(status: str, headers: list[tuple[str, str]], exc_info: Any = None) -> Any:
+            merged = [*self.lines, *headers] if self.first else [*headers, *self.lines]
+            return start_response(status, merged, exc_info)
+
+        return self.app(environ, start)
+
+
+def _two_vary_lines(first: bool) -> Callable[[Any], Any]:
+    return lambda app: _AddHeaderLines(app, [("Vary", "Accept-Encoding")], first=first)
+
+
+@contextmanager
+def _static_server_sending(status: int, lines: list[tuple[str, str]]) -> Iterator[str]:
+    """A bare HTTP server that answers every GET with `status` and exactly these header lines."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(status)
+            for name, value in lines:
+                self.send_header(name, value)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *_args: object) -> None:
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_combine_headers_keeps_every_value_of_a_repeated_header_in_order() -> None:
+    combined = smoke.combine_headers(
+        [("Vary", "Origin"), ("Content-Type", "text/html"), ("vary", "Accept-Encoding")]
+    )
+    assert combined == {"vary": "Origin, Accept-Encoding", "content-type": "text/html"}
+
+
+def test_combine_headers_lowercases_names_and_leaves_single_headers_untouched() -> None:
+    combined = smoke.combine_headers([("X-Frame-Options", "DENY"), ("ETag", 'W/"a, b"')])
+    assert combined == {"x-frame-options": "DENY", "etag": 'W/"a, b"'}
+    assert smoke.combine_headers([]) == {}
+
+
+def test_combine_headers_combines_three_or_more_lines() -> None:
+    lines = [("Vary", "Origin"), ("Vary", "Accept-Encoding"), ("Vary", "Accept-Language")]
+    assert smoke.combine_headers(lines)["vary"] == "Origin, Accept-Encoding, Accept-Language"
+
+
+@pytest.mark.parametrize("status", [200, 404, 403, 500])
+@pytest.mark.parametrize(
+    "lines",
+    [
+        [("Vary", "Origin"), ("Vary", "Accept-Encoding")],
+        [("Vary", "Accept-Encoding"), ("Vary", "Origin")],
+    ],
+    ids=["origin-first", "origin-last"],
+)
+def test_http_fetch_combines_repeated_vary_lines_for_success_and_error_responses(
+    status: int, lines: list[tuple[str, str]]
+) -> None:
+    # 200 takes the normal urllib path; 4xx/5xx take the HTTPError path. Both must keep every line.
+    with _static_server_sending(status, lines) as base:
+        response = smoke.http_fetch("GET", f"{base}/", {}, 3.0)
+    assert response.status == status
+    values = {v.strip() for v in response.headers["vary"].split(",")}
+    assert values == {"Origin", "Accept-Encoding"}, response.headers["vary"]
+
+
+def test_http_fetch_still_returns_single_headers_unchanged() -> None:
+    with _static_server_sending(200, [("Vary", "Origin"), ("X-Frame-Options", "DENY")]) as base:
+        response = smoke.http_fetch("GET", f"{base}/", {}, 3.0)
+    assert response.headers["vary"] == "Origin"
+    assert response.headers["x-frame-options"] == "DENY"
+
+
+@pytest.mark.parametrize("first", [False, True], ids=["proxy-line-last", "proxy-line-first"])
+def test_smoke_test_passes_when_the_edge_adds_its_own_vary_line(first: bool) -> None:
+    # The real API plus a layer that adds a separate `Vary: Accept-Encoding` line: the situation on
+    # Render. The CORS checks must still see `Origin` however the lines are ordered.
+    site = _Site()
+    with _static_web(site) as web, _api(_two_vary_lines(first), cors_allowed_origins=web) as api:
+        site.bundle_api = api
+        raw = smoke.http_fetch("GET", f"{api}/api/v1/health", {"Origin": web}, 3.0)
+        report = smoke.run_checks(_options(api, web), sleep=_short_sleep)
+    assert {v.strip() for v in raw.headers["vary"].split(",")} == {"Origin", "Accept-Encoding"}
+    assert report.ok, report.results
+    assert "cors_varies_on_origin" in [name for name, passed, _ in report.results if passed]
+
+
+def test_error_responses_from_the_api_keep_both_vary_values_too() -> None:
+    site = _Site()
+    with _static_web(site) as web, _api(_two_vary_lines(False), cors_allowed_origins=web) as api:
+        response = smoke.http_fetch("GET", f"{api}/api/v1/no-such-route", {"Origin": web}, 3.0)
+    assert response.status == 404
+    assert {v.strip() for v in response.headers["vary"].split(",")} == {"Origin", "Accept-Encoding"}
+
+
+def test_smoke_test_still_fails_when_vary_really_lacks_origin() -> None:
+    # The fix must not make the check lenient: no `Origin` anywhere in Vary is still a failure.
+    site = _Site()
+    with _static_web(site) as web, _api(cors_allowed_origins=web) as api:
+        site.bundle_api = api
+
+        def fetch(method: str, url: str, headers: dict[str, str], timeout: float) -> Any:
+            response = smoke.http_fetch(method, url, headers, timeout)
+            stripped = {**response.headers, "vary": "Accept-Encoding"}
+            return smoke.Response(response.status, stripped, response.body)
+
+        report = smoke.run_checks(_options(api, web), fetch=fetch, sleep=_short_sleep)
+    assert _failed(report) == {"cors_varies_on_origin"}

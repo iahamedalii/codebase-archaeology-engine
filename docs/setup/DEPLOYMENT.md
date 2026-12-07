@@ -1,4 +1,4 @@
-# Deployment runbook (Phase 2)
+﻿# Deployment runbook (Phase 2)
 
 How the project is deployed, how to set it up the first time, how to deploy and roll back, and what the limits are. Decisions: [ADR-0010](../adr/0010-hosting-and-deployment-topology.md) (hosting), [ADR-0011](../adr/0011-cross-origin-access-and-client-identity.md) (CORS and client identity), [ADR-0012](../adr/0012-deployment-pipeline-and-rollback.md) (pipeline).
 
@@ -28,7 +28,7 @@ Not deployed in this phase: database, queue, worker, graph, authentication, AI, 
 
 | Verified by the builder (sandbox, Linux) | **Not run** (you run these; steps below) |
 |---|---|
-| Backend 130 tests on Python 3.12 and 3.13; frontend 32 tests; lint, types, format, build | Docker build and run |
+| Backend 146 tests on Python 3.12 and 3.13; frontend 32 tests; lint, types, format, build | Docker build and run |
 | Real gunicorn with Render-style `PORT` and `RENDER_GIT_COMMIT`; CORS preflight 204 and 403; bad config refuses to start; clean start as an unprivileged user with no home directory (the container's situation, TE-029) | Any Render or Cloudflare account step, any real deployment |
 | Wrangler dry run, and the SPA fallback and headers in Cloudflare's local runtime | GitHub Actions execution, the approval gate, the deploy hook |
 | Smoke test, probe and analyzer end to end against local servers; workflow linting; guard tests | The proxy-chain procedure (section 8) against the real API |
@@ -160,6 +160,7 @@ No database exists yet, so there are no data migrations to reverse. From Phase 4
 | "Render rejected the deploy hook call" | Hook regenerated or service deleted; copy the current hook into the GitHub secret. |
 | API deploy "gave up" waiting for the commit | Build failed or is slow: read Render's deploy log. The Docker build on the free tier can be slow; run the workflow again. |
 | `wrangler deploy` authentication error | Token expired, wrong account, or missing permission. Recreate with the **Edit Cloudflare Workers** template for your account. |
+| Smoke test fails `cors_varies_on_origin`, but the API sends `Vary: Origin` | An older `scripts/smoke_test.py` kept only the last of several `Vary` header lines (Render adds its own `Vary: Accept-Encoding`). Fixed 2026-12-07 (KI-15); update the script. |
 | Container log shows `Control server error ... Permission denied: '/home/...'` | Gunicorn's control socket wants a home directory the non-root user does not have. It is disabled in `backend/gunicorn.conf.py` (D-038); if it reappears, that setting was removed or overridden. |
 | Container will not start; log shows `invalid CORS origin` | The allowlist has a path, trailing slash, wildcard, or (in production) `http://`. |
 | After a deploy, one tab shows a blank page | Stale tab requesting an old asset (it gets HTML). Hard refresh. |

@@ -1,4 +1,4 @@
-# Test and verification evidence
+﻿# Test and verification evidence
 
 Rules: `../CONVENTIONS.md` section 4. Only commands that were actually run are listed. Phase 0 has no application code, so there are no unit or integration tests yet; the checks below cover the documentation, tracking and governance baseline.
 
@@ -97,7 +97,7 @@ Rules: `../CONVENTIONS.md` section 4. Only commands that were actually run are l
 
 ## TE-021 - Backend suite, Phase 2 (Python 3.12 and 3.13)
 - **Commands:** `python3 scripts/dev.py check` (project venv, Python 3.12.3); and, in a separate `uv` environment on **Python 3.13.18**: `ruff check .`, `mypy`, `pytest -q` in `backend/`.
-- **Result (both):** ruff clean; mypy "no issues found in 29 source files"; **130 passed** (after the correction in TE-029; 127 before it). 30 files formatted. New or extended files: `test_cors.py` (16), `test_proxy_and_diagnostics.py` (11), `test_config.py` (26), `test_gunicorn_conf.py` (7), `test_gunicorn_runtime.py` (1), `test_health_and_readiness.py` (6), `test_openapi_contract.py` (3), `test_deploy_scripts.py` (20), `test_deployment_config.py` (23); the rest are Phase 1 tests, unchanged except the health assertion.
+- **Result (both):** ruff clean; mypy "no issues found in 29 source files"; **146 passed** (127 at first delivery, 130 after TE-029, 146 after TE-030). 30 files formatted. New or extended files: `test_cors.py` (16), `test_proxy_and_diagnostics.py` (11), `test_config.py` (26), `test_gunicorn_conf.py` (7), `test_gunicorn_runtime.py` (1), `test_health_and_readiness.py` (6), `test_openapi_contract.py` (3), `test_deploy_scripts.py` (36), `test_deployment_config.py` (23); the rest are Phase 1 tests, unchanged except the health assertion.
 - **What this does not show:** Windows, or behaviour behind a real proxy.
 
 ## TE-022 - Frontend suite, Phase 2
@@ -106,7 +106,7 @@ Rules: `../CONVENTIONS.md` section 4. Only commands that were actually run are l
 - **Not run:** a real browser; the tests use jsdom with fake timers for the slow-API case.
 
 ## TE-023 - Real gunicorn with Render-style environment (no Docker)
-- **Run in the sandbox (Linux) with the project's actual `gunicorn.conf.py`:** `PORT=10555`, `RENDER_GIT_COMMIT=<40 hex>`, `CAE_ENV=production`, `CAE_CORS_ALLOWED_ORIGINS=https://cae-web.example.workers.dev`.
+- **Run in the sandbox (Linux) with the project's actual `gunicorn.conf.py`:** `PORT=10555`, `RENDER_GIT_COMMIT=<40 hex>`, `CAE_ENV=production`, `CAE_CORS_ALLOWED_ORIGINS=https://codeatlas.example.workers.dev`.
 - **Observed:** the server listened on 10555; `/api/v1/health` returned `"commit"` equal to the supplied hash; a preflight from the allowed origin returned `204` with `Access-Control-Allow-Origin`, methods, headers, `Max-Age: 600`, `Vary: Origin`; a preflight from another origin returned `403`.
 - **Fail-fast:** `CAE_CORS_ALLOWED_ORIGINS='*'` and `http://x.example` in production each stopped gunicorn with exit code 3 and the validation message ("invalid CORS origin" / "must use https").
 - **Not run:** the Docker image build and container; `docker` is not available here.
@@ -123,7 +123,7 @@ Rules: `../CONVENTIONS.md` section 4. Only commands that were actually run are l
 - **Meaning:** these protect the no-duplicate-deployment, no-paid-plan and no-leaked-secret rules; they do not prove how GitHub or Render behave.
 
 ## TE-026 - Smoke, probe and analyzer scripts end to end
-- **Command:** `pytest tests/test_deploy_scripts.py` (20 tests). `smoke_test.py` ran over real HTTP against this project's Flask app and a local static server that mimics the deployed frontend.
+- **Command:** `pytest tests/test_deploy_scripts.py` (20 tests at the time; 36 after TE-030). `smoke_test.py` ran over real HTTP against this project's Flask app and a local static server that mimics the deployed frontend.
 - **Passes against a correct deployment**; **fails** (with the specific check named) for missing CORS, a different allowed origin, a different commit, an unreachable API (one result, no further checks), and a bundle built for another API. The analyzer was tested with synthetic Render-style logs: it names a candidate only for two networks with consistent evidence and refuses for one network, a repeated IP, too few samples, a varying position, missing log lines, and forged entries that displace the client IP; the probe's requests all appear, uniquely labelled, in the API's own log.
 - **Not run:** against Render or Cloudflare.
 
@@ -144,6 +144,16 @@ Rules: `../CONVENTIONS.md` section 4. Only commands that were actually run are l
 - **Automated guards:** `test_the_unused_control_socket_is_disabled` (config flag); `test_gunicorn_runtime.py` starts **real gunicorn** as an unprivileged user with an unusable home, first with gunicorn's defaults (must reproduce the error, or it skips with the log) and then with the project config (must be 200 and error-free, and create no directory). Gunicorn auto-loads `./gunicorn.conf.py`, so the control run passes an explicit empty config (found while building this test). **Mutation check:** with the fix reverted the test fails showing the exact error; restored, it passes. It passes both when run as root (it drops to uid 65534) and as uid 999. A CI step now fails the `api-image` job if the container log contains `[ERROR]`, `Traceback` or `Control server error`, guarded by `test_ci_fails_when_the_container_logs_an_error`.
 - **Result after the fix:** backend 130 passed on Python 3.12 and 3.13; ruff and mypy (29 files) clean; actionlint clean; frontend unchanged (32).
 - **Not run:** the Docker image rebuild and the new CI step (no Docker or Actions here). Re-run `docs/setup/PHASE_2_VERIFICATION.md` section B on Windows.
+
+## TE-030 - Smoke test lost repeated response headers (corrected 2026-12-07)
+- **Report:** the first Render deployment's smoke test failed `cors_varies_on_origin`; the API's real response had `Vary: Origin` and a separate `Vary: Accept-Encoding` line. The API was correct.
+- **Cause (reproduced first):** `http_fetch()` in `scripts/smoke_test.py` used a dict comprehension over `headers.items()`, keeping only the last line of any repeated header. Against a bare server sending two `Vary` lines, the old code returned `'Accept-Encoding'` for both a 200 and a 404 (the `HTTPError` path). `vary` was the only repeatable header the script reads.
+- **Why I missed it:** my local servers sent a single `Vary` line, so no earlier test had a repeated header.
+- **Fix:** `combine_headers()` (lowercase names; repeated lines joined in order with `, `, RFC 9110 section 5.3) used for both response paths. Files changed: `scripts/smoke_test.py`, `backend/tests/test_deploy_scripts.py`. Verified byte-identical to the delivered rev2: `cors.py`, `render.yaml`, both workflows, `Dockerfile`, `gunicorn.conf.py`, `wrangler.jsonc`.
+- **Tests (16 new, 36 in the file):** helper unit tests; real `urllib` responses for 200, 404, 403, 500 with the lines in both orders; the real API behind a layer adding its own `Vary: Accept-Encoding` line (before and after the API's own), full smoke run passes; error responses keep both values; guards that single headers are unchanged and a `Vary` lacking `Origin` still fails.
+- **Mutation check:** with the old `http_fetch` restored, 14 of the 36 fail (including the end-to-end tests for your scenario); with the fix, 36 pass.
+- **Full checks after the fix:** `dev.py check` exit 0 (146 backend, 32 frontend; ruff, format, mypy 29 files; TypeScript, ESLint, Prettier, build); backend on Python 3.13.18: 146 passed; `ruff` clean on the script; `actionlint` clean; `npm audit` 0 vulnerabilities; `verify_phase0.py` 20 passed.
+- **Not run:** the script against the real deployment (yours to re-run); no ZIP, snapshot, commit or push was made.
 
 ## Not run
 - **Builder side (no capability here):** Docker build and run, Render, Cloudflare, GitHub Actions execution and the approval gate, the deploy hook, `wrangler deploy`, dashboard rollbacks, a real browser, Windows. Steps for you: `setup/PHASE_2_VERIFICATION.md` sections B to F.

@@ -2,7 +2,7 @@
 """Post-deployment smoke test for the deployed API and frontend (Document 07 step 10). Stdlib only.
 
   python scripts/smoke_test.py --api-origin https://cae-api.onrender.com \\
-      --web-origin https://codeatlas.example.workers.dev [--expect-commit <git sha>]
+      --web-origin https://cae-web.example.workers.dev [--expect-commit <git sha>]
 
 Add --api-only to judge just the API (the deploy workflow does this before it deploys the web).
 Origins are scheme://host only (no path). The script waits for a sleeping free-tier API to wake
@@ -18,7 +18,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -35,16 +35,30 @@ class Response(NamedTuple):
 Fetch = Callable[[str, str, dict[str, str], float], Response]
 
 
+def combine_headers(pairs: Iterable[tuple[str, str]]) -> dict[str, str]:
+    """Lower-case header names; repeated header lines are combined, in order, with ", ".
+
+    A server (or a proxy in front of it) may send the same field on several lines, for example
+    ``Vary: Origin`` and ``Vary: Accept-Encoding``. RFC 9110 section 5.3 says such lines are
+    equivalent to one line with the values joined by commas, so a plain ``{name: value}`` dict,
+    which keeps only the last line, would silently lose values. (``Set-Cookie`` is the one field
+    that must not be combined; this script never reads it.)
+    """
+    combined: dict[str, str] = {}
+    for name, value in pairs:
+        key = name.lower()
+        combined[key] = f"{combined[key]}, {value}" if key in combined else value
+    return combined
+
+
 def http_fetch(method: str, url: str, headers: dict[str, str], timeout: float) -> Response:
     """One HTTP request. Returns 4xx/5xx responses instead of raising; transport errors raise."""
     request = urllib.request.Request(url, method=method, headers=headers)  # noqa: S310
     try:
         with urllib.request.urlopen(request, timeout=timeout) as resp:  # noqa: S310
-            return Response(
-                resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
-            )
+            return Response(resp.status, combine_headers(resp.headers.items()), resp.read())
     except urllib.error.HTTPError as error:
-        return Response(error.code, {k.lower(): v for k, v in error.headers.items()}, error.read())
+        return Response(error.code, combine_headers(error.headers.items()), error.read())
 
 
 @dataclass

@@ -1,4 +1,4 @@
-# Phase 2 verification (you run these)
+﻿# Phase 2 verification (you run these)
 
 Windows 11 PowerShell commands. Report each result (copy the last lines; redact anything secret). Nothing here costs money or needs a card. Items marked **gate** are required for Phase 2 approval.
 
@@ -11,16 +11,16 @@ Windows 11 PowerShell commands. Report each result (copy the last lines; redact 
    python scripts/dev.py setup      # installs Wrangler too: the frontend install is larger and slower than before
    python scripts/dev.py check
    ```
-   Expected: `doctor` all passed; `check` ends with `All checks passed.`; backend **130 passed**; frontend **32 passed** (4 test files); `npm audit` 0 vulnerabilities during setup. If the backend count differs, report it.
+   Expected: `doctor` all passed; `check` ends with `All checks passed.`; backend **146 passed**; frontend **32 passed** (4 test files); `npm audit` 0 vulnerabilities during setup. If the backend count differs, report it.
 3. Documentation baseline: `python scripts/verify_phase0.py` expects 20 passed and 0 failed (one warning about uncommitted changes is normal before you commit).
 
 ## B. Container the way Render runs it (needs Docker Desktop running) **gate**
 
 ```powershell
 docker build -f backend/Dockerfile -t cae-api:local .
-docker run -d --name cae-api-local -p 127.0.0.1:10000:10000 -e PORT=10000 -e RENDER_GIT_COMMIT=0123456789abcdef0123456789abcdef01234567 -e CAE_CORS_ALLOWED_ORIGINS=https://cae-web.example.workers.dev cae-api:local
+docker run -d --name cae-api-local -p 127.0.0.1:10000:10000 -e PORT=10000 -e RENDER_GIT_COMMIT=0123456789abcdef0123456789abcdef01234567 -e CAE_CORS_ALLOWED_ORIGINS=https://codeatlas.example.workers.dev cae-api:local
 curl.exe -s http://127.0.0.1:10000/api/v1/health
-curl.exe -s -o NUL -w "allowed preflight: %{http_code}`n" -X OPTIONS -H "Origin: https://cae-web.example.workers.dev" -H "Access-Control-Request-Method: GET" http://127.0.0.1:10000/api/v1/health
+curl.exe -s -o NUL -w "allowed preflight: %{http_code}`n" -X OPTIONS -H "Origin: https://codeatlas.example.workers.dev" -H "Access-Control-Request-Method: GET" http://127.0.0.1:10000/api/v1/health
 curl.exe -s -o NUL -w "other preflight: %{http_code}`n" -X OPTIONS -H "Origin: https://evil.example" -H "Access-Control-Request-Method: GET" http://127.0.0.1:10000/api/v1/health
 docker logs cae-api-local
 docker logs cae-api-local 2>&1 | Select-String -Pattern "\[ERROR\]|Traceback|Control server"

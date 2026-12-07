@@ -1,6 +1,6 @@
 # Requirements traceability
 
-Source: PRD (`spec/01_PRD_...`) sections 7, 9, 12 and 16. Phase mapping is the builder's reading of Document 06 and is open to correction. Status vocabulary: `../CONVENTIONS.md`. A row is not done because a file or endpoint exists; it needs `VERIFIED` evidence (a `TE-nnn` entry) and, at the gate, the user's confirmation. Last updated: 2026-12-01 (Phase 0 approved; nothing implemented).
+Source: PRD (`spec/01_PRD_...`) sections 7, 9, 12 and 16. Phase mapping is the builder's reading of Document 06 and is open to correction. Status vocabulary: `../CONVENTIONS.md`. A row is not done because a file or endpoint exists; it needs `VERIFIED` evidence (a `TE-nnn` entry) and, at the gate, the user's confirmation. Last updated: 2026-12-07 (Phase 0 and Phase 1 approved; Phase 2 implemented; Render API deployed and verified; Cloudflare frontend deployment and final Phase 2 approval pending).
 
 ## Approved decisions that change how requirements are read
 
@@ -60,7 +60,7 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | NFR-09 | Observability | P1, P5, P13 | Structured logs, correlation IDs, health | IN PROGRESS | P1 part USER-VERIFIED. P2: health reports the deployed commit; temporary forwarded-header diagnostic; smoke test; worker visibility pending (P5) |
 | NFR-10 | Compatibility and portability | P1, P2 | Env config, reproducible setup, no builder lock-in | IN PROGRESS | P1 part USER-VERIFIED on Windows 11 (D-035). P2: container is host-portable (`PORT`, `CAE_*`), deployment config separated from code; backend also verified on Python 3.13 (TE-021) |
 | NFR-11 | Documentation | Every phase | Docs updated per phase | IN PROGRESS | P1 docs updated (README, MODULE_MAP, ADR-0007 to 0009, verification guide) |
-| NFR-12 | Testing | Every phase, P13 | Test layers per Doc 07 | IN PROGRESS | 162 automated tests (130 backend, 32 frontend) pass in the sandbox: TE-021, TE-022, TE-029; new layers: deployment-configuration guard tests with mutation checks, script end-to-end tests (TE-025, TE-026); other layers pending |
+| NFR-12 | Testing | Every phase, P13 | Test layers per Doc 07 | IN PROGRESS | 178 automated tests (146 backend, 32 frontend) pass in the sandbox: TE-021, TE-022, TE-029, TE-030; new layers: deployment-configuration guard tests with mutation checks, script end-to-end tests (TE-025, TE-026); other layers pending |
 | NFR-13 | Deployment | P2, P14 | Early deploy; release runbook | IN PROGRESS | P1 groundwork USER-VERIFIED (D-035). P2: manual approved pipeline, Render and Cloudflare configuration, runbook and rollback IMPLEMENTED; sandbox checks TE-021 to TE-027; real deployment, Docker, Actions NOT RUN (yours, `PHASE_2_VERIFICATION.md`) |
 | NFR-14 | User experience consistency | P9, P10 | Design Constitution checklist | IN PROGRESS | P1 part: tokens implemented per ADR-0007 (TE-015); full checklist at P9/P10 |
 
