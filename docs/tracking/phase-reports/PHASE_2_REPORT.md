@@ -4,13 +4,13 @@ Date: 2026-12-05 (updated 2026-12-07; post-delivery corrections in sections 10 a
 
 ## 1. Phase and status
 
-**Phase 2 - IMPLEMENTED and DEPLOYED; final verification is open; not approved. Phase 3 has not started and is not authorized.**
+**Phase 2 - APPROVED (2026-12-10, D-041). Phase 3 authorized.**
 
 - Implemented and locally verified: the work described below, 206 automated tests in the builder's sandbox (174 backend, 32 frontend) after the latest correction.
-- **Deployed (your reports, 2026-12-07):** the manual Deploy workflow ran on `main`, stopped at the `production` approval, was approved, and then deployed the Render API (commit `615e080e045a5a8007487fd60cc72d15fadadba7`, health and readiness live) and the Cloudflare Worker `codeatlas` (3 assets uploaded, version `f6921c85-2522-4304-bc98-d672861cb9bc`). The site loads in a browser and its System status shows `CAE API - Alive`.
-- **Verification result so far:** the integrated smoke test passed **9 of 13** checks (all API and CORS checks) and **failed the 4 frontend checks**; the workflow ended with exit code 1. The cause was the smoke test's own client identity: Cloudflare rejected the default `Python-urllib` User-Agent with HTTP 403 `error code: 1010` (KI-16), although the site was serving correctly to `curl`, a browser-like client and a browser (TE-036, TE-037).
-- **Correction (not yet verified live):** `scripts/smoke_test.py` now sends an explicit, identifying User-Agent (D-039); 28 regression tests; verified in the sandbox only (TE-038). It is in the working tree and not committed.
-- **Pending:** the corrected smoke test passing **all 13 checks** against the live site (the gate evidence), browser confirmation of the demo-tier notice and Build line, rollback rehearsal, the proxy-chain procedure (before Phase 5), and your explicit approval.
+- **Initial deployment (your reports, 2026-12-07):** the manual Deploy workflow ran on `main`, stopped at the `production` approval, was approved, and then deployed the Render API (commit `615e080e045a5a8007487fd60cc72d15fadadba7`, health and readiness live) and the Cloudflare Worker `codeatlas` (3 assets uploaded, version `f6921c85-2522-4304-bc98-d672861cb9bc`). The site loaded in a browser and its System status showed `CAE API - Alive`.
+- **Initial verification result (2026-12-07):** the integrated smoke test passed **9 of 13** checks (all API and CORS checks) and **failed the 4 frontend checks**; the workflow ended with exit code 1. The cause was the smoke test's own client identity: Cloudflare rejected the default `Python-urllib` User-Agent with HTTP 403 `error code: 1010` (KI-16), although the site was serving correctly to `curl`, a browser-like client and a browser (TE-036, TE-037).
+- **Final verification and approval (2026-12-10, commit `80f59b6`, D-041):** `scripts/smoke_test.py` was updated to send an explicit, identifying User-Agent (D-039, 28 regression tests) and committed. Windows checks passed (173 backend passed, 1 skipped; 32 frontend passed; `verify_phase0.py` 20/20); the live integrated smoke test passed **13 passed, 0 failed** (closing KI-16); GitHub Actions CI and the manual Deploy workflow both finished green; browser verification confirmed the demo-tier notice, Build line, and `CAE API - Alive`; Render Auto-Deploy is Off, Cloudflare Git integration is disconnected, and no payment method was added.
+- **Deferred (non-gate):** rollback rehearsal (optional) and the proxy-chain procedure (required before Phase 5, KI-09).
 
 ### Scope delivered (Document 06 section 5, with your approved decisions)
 | Required | Delivered | State |
