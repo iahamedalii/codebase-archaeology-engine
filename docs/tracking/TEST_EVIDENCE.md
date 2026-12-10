@@ -1,4 +1,4 @@
-﻿# Test and verification evidence
+# Test and verification evidence
 
 Rules: `../CONVENTIONS.md` section 4. Only commands that were actually run are listed. Phase 0 has no application code, so there are no unit or integration tests yet; the checks below cover the documentation, tracking and governance baseline.
 
@@ -97,7 +97,7 @@ Rules: `../CONVENTIONS.md` section 4. Only commands that were actually run are l
 
 ## TE-021 - Backend suite, Phase 2 (Python 3.12 and 3.13)
 - **Commands:** `python3 scripts/dev.py check` (project venv, Python 3.12.3); and, in a separate `uv` environment on **Python 3.13.18**: `ruff check .`, `mypy`, `pytest -q` in `backend/`.
-- **Result (both):** ruff clean; mypy "no issues found in 29 source files"; **146 passed** (127 at first delivery, 130 after TE-029, 146 after TE-030). 30 files formatted. New or extended files: `test_cors.py` (16), `test_proxy_and_diagnostics.py` (11), `test_config.py` (26), `test_gunicorn_conf.py` (7), `test_gunicorn_runtime.py` (1), `test_health_and_readiness.py` (6), `test_openapi_contract.py` (3), `test_deploy_scripts.py` (36), `test_deployment_config.py` (23); the rest are Phase 1 tests, unchanged except the health assertion.
+- **Result (both):** ruff clean; mypy "no issues found in 29 source files"; **174 passed** as of TE-038 (127 at first delivery, 130 after TE-029, 146 after TE-030, 174 after TE-038). 30 files formatted. New or extended files: `test_cors.py` (16), `test_proxy_and_diagnostics.py` (11), `test_config.py` (26), `test_gunicorn_conf.py` (7), `test_gunicorn_runtime.py` (1), `test_health_and_readiness.py` (6), `test_openapi_contract.py` (3), `test_deploy_scripts.py` (36), `test_deployment_config.py` (23); the rest are Phase 1 tests, unchanged except the health assertion.
 - **What this does not show:** Windows, or behaviour behind a real proxy.
 
 ## TE-022 - Frontend suite, Phase 2
@@ -155,7 +155,66 @@ Rules: `../CONVENTIONS.md` section 4. Only commands that were actually run are l
 - **Full checks after the fix:** `dev.py check` exit 0 (146 backend, 32 frontend; ruff, format, mypy 29 files; TypeScript, ESLint, Prettier, build); backend on Python 3.13.18: 146 passed; `ruff` clean on the script; `actionlint` clean; `npm audit` 0 vulnerabilities; `verify_phase0.py` 20 passed.
 - **Not run:** the script against the real deployment (yours to re-run); no ZIP, snapshot, commit or push was made.
 
+## Provenance note for TE-031 to TE-037
+These entries record what **you** reported on 2026-12-07 (Windows runs, GitHub Actions output, provider output, PowerShell diagnostics). The builder could not observe them and did not re-run them; they are recorded as reported, with the exact results given, and the original failures are kept as failures. TE-038 and TE-039 are the builder's own runs.
+
+## TE-031 - Windows verification before the nine-file commit (user-reported, 2026-12-07)
+- **Commands:** `python scripts/dev.py check` and `python scripts/verify_phase0.py` on Windows 11 (Python 3.13.7, Node 22.19.0).
+- **Result:** Ruff pass; format 30 files; MyPy 29 files, no issues; backend **145 passed, 1 skipped** (the gunicorn runtime test module skips where gunicorn is not installed, by design: `pytest.importorskip`); frontend **32 passed**; TypeScript, ESLint, Prettier, production build pass; `verify_phase0.py` **20 passed, 0 failed, 1 warning** (uncommitted working-tree changes, expected at that moment).
+- **Reading:** 145 passed plus 1 skipped equals the 146 tests the sandbox collected, so the two environments agree.
+
+## TE-032 - Live smoke test of the corrected script before the frontend existed (user-reported)
+- **Result, as recorded in the Phase 2 report and Document 09 at the time:** the 9 API and CORS checks passed against the live Render API (including `cors_varies_on_origin`); the 4 frontend checks failed, and requests to the workers.dev hostname returned the provider's not-found response because the Worker had not been deployed.
+- **Status:** historical. That attribution was correct for that run. It is not the cause of the later failure in TE-036.
+
+## TE-033 - Nine-file correction committed and pushed; CI (user-reported)
+- The nine files (`backend/tests/test_deploy_scripts.py`, `scripts/smoke_test.py` and seven documents) were reviewed, committed and pushed to `main` after the Phase 2 baseline commit `3de27d0`. GitHub Actions `CI` for that push completed successfully (all jobs green, including `api-image`, whose container-log check guards KI-14).
+- The commit hash of that push was not stated. The deployment in TE-034 ran from `615e080e045a5a8007487fd60cc72d15fadadba7`; the `cors_varies_on_origin` PASS in that run shows the deployed `scripts/smoke_test.py` already contained the header-combining fix (inference). Confirm with `git log` that `615e080` is, or descends from, the nine-file commit.
+
+## TE-034 - Manual Deploy workflow: approval, Render deployment, API and CORS checks (user-reported)
+- The Deploy workflow was started manually on `main`, paused at the `production` environment, was approved by you, and proceeded. The Render deployment **succeeded**.
+- `/api/v1/health` reported the deployed commit `615e080e045a5a8007487fd60cc72d15fadadba7`.
+- **Passed (9):** `api_health_runs_expected_commit`, `api_ready` (HTTP 200), `api_error_envelope` (HTTP 404), `cors_allows_the_web_origin`, `cors_sends_no_credentials_header`, `cors_varies_on_origin`, `cors_withholds_header_from_other_origins`, `cors_preflight_allowed` (HTTP 204), `cors_preflight_rejected_for_other_origins` (HTTP 403).
+- Targets: API `https://cae-api-ec8f.onrender.com`; Render Auto-Deploy Off; deploy hook, Cloudflare token and account ID are `production` environment secrets (values not recorded); `HOSTING_TIER=demo`.
+
+## TE-035 - Cloudflare deployment through Wrangler 4.171.0 (user-reported)
+- **The deployment step succeeded.** Assets directory `frontend/dist` on the runner; 5 files read; **3 new or modified assets uploaded** (`/index.html`, `/assets/index-Dxd-NdCa.css`, `/assets/index-DcD-EMwt.js`), all successfully; Worker `codeatlas` uploaded; triggers deployed; URL `https://codeatlas.ahamedali.workers.dev`; Version ID `f6921c85-2522-4304-bc98-d672861cb9bc`.
+- The Worker name in `frontend/wrangler.jsonc` is `codeatlas` (the specification's example name was `cae-web`).
+
+## TE-036 - Integrated smoke test after both deployments: FAILED (user-reported; historical, not to be rewritten)
+- **Result: 9 passed, 4 failed; the workflow ended with exit code 1.** The deployment succeeded; the post-deployment verification did not.
+- **Failed:** `web_root`: HTTP 403; `web_deep_link_serves_the_app`: HTTP 403 for `/status`; `web_security_headers`: `nosniff=None`, `x-frame-options=SAMEORIGIN`; `web_bundle_points_at_the_api`: no `/assets/*.js` script found in index.html.
+- **Passed:** the 9 API and CORS checks listed in TE-034.
+- **Cause:** see TE-037 and KI-16.
+
+## TE-037 - Manual diagnosis of the frontend and a local rerun (user-reported), with the builder's corroboration
+| Test | Command (PowerShell) | Result |
+|---|---|---|
+| A | `curl.exe -i https://codeatlas.ahamedali.workers.dev/` | HTTP 200; the React `index.html` referencing `/assets/index-DcD-EMwt.js` and `/assets/index-Dxd-NdCa.css`; `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, the expected `Permissions-Policy` |
+| B | `curl.exe -I .../assets/index-DcD-EMwt.js` | HTTP 200, `Content-Type: text/javascript` |
+| C | `curl.exe -i -A "Python-urllib/3.13" .../` | **HTTP 403**, body `error code: 1010`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: same-origin`, none of the application's headers |
+| D | `curl.exe -i -A "Mozilla/5.0 ... Chrome/142.0.0.0 Safari/537.36" .../` | HTTP 200, correct HTML and application headers |
+| E | opened the site in a browser | The application loaded; System status showed `CAE API - Alive` (so Cloudflare serves the frontend and the browser reaches the Render API) |
+| F | `python scripts/smoke_test.py --api-origin ... --web-origin ...` (before the correction) | 9 passed, 4 failed again: the same client identity is rejected |
+- **Reading:** C reproduces the failure pattern exactly; A, B and D show the site serves correctly to other clients. `curl`'s own default identity is accepted, so the rejection is of the specific `Python-urllib` signature.
+- **Builder corroboration (2026-12-07):** an independent fetch of the site through the builder's web-fetch tool, which has its own client identity, returned the application's HTML (title "Codebase Archaeology Engine"). This supports "the site is serving"; it does **not** test the corrected smoke-test identity.
+- **Not verified here:** the exact error-1010 rule (Cloudflare Browser Integrity Check, a managed rule, or an account setting) was not inspected. The builder made no change to any Cloudflare setting.
+
+## TE-038 - User-Agent correction: builder's sandbox verification (Linux, 2026-12-07)
+- **Change:** `scripts/smoke_test.py` sends an explicit identifying User-Agent on every request; `--user-agent` overrides it; 403 error-1010 responses are named in the check details (outcomes unchanged). `backend/tests/test_deploy_scripts.py` gained 28 tests. No other source or configuration file changed (`ci.yml`, `deploy.yml`, `render.yaml`, `wrangler.jsonc`, `Dockerfile`, `gunicorn.conf.py` and `cors.py` are byte-identical to the supplied ones).
+- **Targeted:** `pytest tests/test_deploy_scripts.py`: **64 passed** (36 before). They cover: the default identity is honest and not a browser or the Python default; both the 200 and `HTTPError` paths send it; callers can replace it (any header-name case) without a duplicate; every request of a smoke run, to both servers, carries it; the configured value reaches a custom transport; against an emulator of the observed Cloudflare block page (403, `error code: 1010`, `SAMEORIGIN`, no app headers) the default identity passes all **13** checks, while `Python-urllib/3.13` reproduces **9 passed, 4 failed** with the same four checks and the cause named in each detail; a broken frontend is still reported; only the real block page is recognised; the option rejects empty, oversized and header-injecting values; the command line passes it through; repeated-header combining still works.
+- **Mutation check:** with the identity injection removed (urllib's default restored) 9 of the 64 fail, including the emulator test; restored, 64 pass.
+- **Full checks:** `python scripts/dev.py check` (Python 3.12.3) exit 0: ruff, format (30 files), mypy (29 files) clean; **174 backend passed**; TypeScript, ESLint, Prettier clean; **32 frontend passed**; build OK. Backend on Python 3.13.18: ruff, mypy clean, **174 passed**. With gunicorn made unimportable (the Windows condition): **173 passed, 1 skipped**, the shape your Windows run should show. `actionlint` with shellcheck: clean. `npm audit`: 0 vulnerabilities. `verify_phase0.py`: see TE-039.
+- **Not run:** the corrected script against the live site (no network route from the builder's sandbox to `workers.dev` or `onrender.com`); a Windows run of the new tests; the GitHub Actions run of the corrected workflow.
+
+## TE-039 - Reconstruction of the supplied handoff snapshot (builder, 2026-12-07)
+- **Finding:** `GitHub-Codebase-Archaeology-Engine-Phase2-Handoff.zip` is **flat**: 136 entries, none with a directory component, three duplicate names (`README.md`, `__init__.py`, `context.py`), no `.git`, and no `.env.example` or `frontend/.env.example`.
+- **Method:** every file was matched to its path by SHA-256 against the embedded `SNAPSHOT_MANIFEST.sha256` (the rev2 manifest): 122 matched exactly, 13 differ from rev2 and were placed by unique file name (no ambiguity remained), and the two missing templates were restored from rev2 (their hashes equal the manifest's; **their current state in your repository is unknown**). The reconstructed tree passed the full check unchanged: ruff, mypy, 146 backend, 32 frontend, `verify_phase0.py` 20 passed.
+- **Differences from rev2:** the Worker rename to `codeatlas` (`frontend/wrangler.jsonc`, comments in `render.yaml` and `settings.py`, README), the nine files of the correction (the two code files byte-identical to what the builder delivered; the documents edited after delivery), UTF-8 byte-order marks added to `DEPLOYMENT.md`, `PHASE_2_VERIFICATION.md` and `TEST_EVIDENCE.md` (removed again: `.editorconfig` requires plain UTF-8).
+- **Limit:** the source commit cannot be read from the ZIP. The commits quoted here (`3de27d0`, `615e080e...`) come from your message.
+
 ## Not run
-- **Builder side (no capability here):** Docker build and run, Render, Cloudflare, GitHub Actions execution and the approval gate, the deploy hook, `wrangler deploy`, dashboard rollbacks, a real browser, Windows. Steps for you: `setup/PHASE_2_VERIFICATION.md` sections B to F.
+- **Corrected smoke test against the live deployment (all 13 checks): not run.** This is the pending Phase 2 gate evidence. Command and expectations: `setup/PHASE_2_VERIFICATION.md` section E.
+- **Builder side (no capability here):** Docker, Render, Cloudflare and GitHub Actions executions (your reports above are the only evidence of them), live HTTP to the deployed hosts, a real browser, Windows. Remaining steps for you: `setup/PHASE_2_VERIFICATION.md` (browser confirmation of the demo-tier notice and Build line, rollback rehearsal F).
 - **Proxy-chain procedure** against a real deployment: not run (ADR-0011, KI-09).
 - Neo4j, Supabase, Redis, xAI: no such code or accounts exist yet.

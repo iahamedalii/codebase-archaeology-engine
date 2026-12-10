@@ -1,17 +1,17 @@
-﻿# Phase 2 verification (you run these)
+# Phase 2 verification (you run these)
 
 Windows 11 PowerShell commands. Report each result (copy the last lines; redact anything secret). Nothing here costs money or needs a card. Items marked **gate** are required for Phase 2 approval.
 
 ## A. Update and check your local copy
 
-1. Update your project folder from the Phase 2 ZIP (keep your own `.git`). Do not delete your `.env` files.
+1. Bring your project folder up to date with the files you were given (keep your own `.git`). Do not delete your `.env` files. (Status 2026-12-07: A to D were completed by you before the deployment; after the User-Agent correction below, repeat steps 2 and 3 once.)
 2. Install and run every check:
    ```powershell
    python scripts/dev.py doctor
    python scripts/dev.py setup      # installs Wrangler too: the frontend install is larger and slower than before
    python scripts/dev.py check
    ```
-   Expected: `doctor` all passed; `check` ends with `All checks passed.`; backend **146 passed**; frontend **32 passed** (4 test files); `npm audit` 0 vulnerabilities during setup. If the backend count differs, report it.
+   Expected: `doctor` all passed; `check` ends with `All checks passed.`; backend **173 passed and 1 skipped** on Windows (174 where gunicorn is installed; the skipped test starts a real gunicorn and is skipped where gunicorn is not installed, by design); frontend **32 passed** (4 test files); `npm audit` 0 vulnerabilities during setup. If the counts differ, report them.
 3. Documentation baseline: `python scripts/verify_phase0.py` expects 20 passed and 0 failed (one warning about uncommitted changes is normal before you commit).
 
 ## B. Container the way Render runs it (needs Docker Desktop running) **gate**
@@ -50,14 +50,26 @@ Expected: the build succeeds and `dist/_headers` exists; `deploy:check` prints `
 
 Commit and push as usual (suggested messages are in the Phase 2 report). Then report the result of the **CI** workflow on GitHub. It now has these jobs: Backend (3 combinations), Frontend (2), **API container**, **Deployment configuration**, Repository scripts. If a job fails, copy the failing step's last lines (nothing secret should appear).
 
-## E. First deployment (follow `docs/setup/DEPLOYMENT.md`) **gate**
+## E. Deployment and the integrated smoke test **gate**
 
-Follow sections 3 and 4 of the runbook: Cloudflare account, Render Blueprint, GitHub `production` environment, then run **Actions, Deploy**. Report:
-1. Whether the approval prompt appeared and whether the approval worked.
-2. The final smoke-test output (`python scripts/smoke_test.py --api-origin ... --web-origin ...`): all lines `[PASS]`.
-3. What you saw in the browser: demo-tier notice, **System status** with a Build commit, and the "taking longer than usual" message after the API idled for 15+ minutes.
-4. Confirm that **no** payment method was added and **no** Cloudflare Git integration is connected, and that Render **Auto-Deploy is Off**.
-5. Confirm there was no second, automatic deployment after you pushed (the Render service shows only the initial deploy and the ones you triggered).
+**Done (your reports, 2026-12-07):** Cloudflare account and token, Render Blueprint and service, the GitHub `production` environment and its secrets and variables; the manual **Deploy** workflow ran, stopped at the `production` approval, was approved, deployed the API (commit `615e080e045a5a8007487fd60cc72d15fadadba7`) and the frontend (Worker `codeatlas`), and the 9 API and CORS checks passed. The four frontend checks failed because Cloudflare rejected the script's default `Python-urllib` identity (HTTP 403, `error code: 1010`; KI-16). The site itself works.
+
+**Pending, in this order:**
+1. **Apply the correction** (`scripts/smoke_test.py` and `backend/tests/test_deploy_scripts.py`, plus the documentation files), repeat section A steps 2 and 3, then commit and push as usual.
+2. **Check the new identity against the real site** (it must answer HTTP 200 with the application's HTML; a 403 `error code: 1010` means this exact string is also rejected, see the runbook's troubleshooting row):
+   ```powershell
+   curl.exe -i -A "cae-smoke-test/1.0 (+https://github.com/iahamedalii/codebase-archaeology-engine)" https://codeatlas.ahamedali.workers.dev/
+   ```
+3. **Run the corrected integrated smoke test** against the live site:
+   ```powershell
+   python scripts/smoke_test.py --api-origin https://cae-api-ec8f.onrender.com --web-origin https://codeatlas.ahamedali.workers.dev
+   ```
+   Expected: a `User-Agent: cae-smoke-test/1.0 ...` line near the top, **13 `[PASS]` lines (3 API, 6 CORS, 4 frontend) and `13 passed, 0 failed`**, exit code 0. Paste the whole output (nothing in it is secret). Add `--expect-commit <40-character sha>` to also require the commit you expect the API to run.
+4. Optionally run **Actions, Deploy** again on the new commit: it deploys that commit and ends with the same smoke test, which then proves the whole pipeline end to end. This redeploys the API (free plan, a few minutes).
+5. **In the browser:** the demo-tier notice shows under the header; **System status** shows a Build line with the first 7 characters of the commit; after the API has been idle for 15+ minutes the page shows the "taking longer than usual" message and then the result.
+6. **Confirm:** no payment method was added anywhere; no Cloudflare Git integration is connected; Render **Auto-Deploy is Off**; no second, automatic deployment followed any push (the Render service lists only the initial deploy and the ones you triggered).
+
+Phase 2 is not ready for your approval until step 3 shows all 13 checks passing.
 
 ## F. Rollback rehearsal (recommended, gate if you want it proven)
 
@@ -69,4 +81,4 @@ The proxy-chain procedure, section 8 of the runbook. `CAE_TRUSTED_PROXY_COUNT` s
 
 ## What to report back
 
-The results of A to E (and F if done), anything unexpected, and your explicit approval or the changes you want. Common errors and fixes are in the runbook's troubleshooting table.
+The results of A to E (E step 3 is the key one; F if done), anything unexpected, and your explicit approval or the changes you want. Common errors and fixes are in the runbook's troubleshooting table.

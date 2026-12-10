@@ -1,14 +1,14 @@
 # Roadmap tracker
 
-Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-03 (Phase 1 implemented).
+Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-07 (Phase 1 approved; Phase 2 implemented and deployed, final verification open).
 
-**Current phase: 1 - IMPLEMENTED, awaiting your verification and approval (D-026). Phase 2 has not started.** Sandbox checks are VERIFIED (TE-013 to TE-017, TE-020); Windows, Docker and GitHub Actions checks are NOT RUN and listed in `../setup/PHASE_1_VERIFICATION.md`.
+**Current phase: 2 - IMPLEMENTED and DEPLOYED; final verification open; not approved. Phase 3 is unauthorized.** Phase 0 was approved 2026-12-01 (D-025) and Phase 1 on 2026-12-04 after your own verification (D-035). Phase 2's deployment succeeded on 2026-12-07 but the integrated smoke test passed 9 of 13 checks (KI-16); the correction awaits live verification. Details in the Phase 2 section below and `phase-reports/PHASE_2_REPORT.md`.
 
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Repository and decision baseline | APPROVED (2026-12-01) |
-| 1 | Local skeleton and reproducibility | IMPLEMENTED (awaiting your verification) |
-| 2 | Early deployment and CI/CD groundwork | NOT STARTED |
+| 1 | Local skeleton and reproducibility | APPROVED (2026-12-04, D-035) |
+| 2 | Early deployment and CI/CD groundwork | IMPLEMENTED and DEPLOYED; final verification open (KI-16); not approved |
 | 3 | Authentication and account boundary | NOT STARTED |
 | 4 | PostgreSQL data foundations | NOT STARTED |
 | 5 | Background jobs and worker lifecycle | NOT STARTED |
@@ -86,7 +86,7 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 **Approved decisions to honor:** D-029 (no paid service or usage-based billing without explicit approval; supersedes the cost posture of D-015), D-030 to D-034, D-035 (project purpose and standards); deploy frontend and API only; no auth, database, queue, graph, AI or analysis.
 **Needs from the user:** free Cloudflare and Render accounts (no card), the GitHub `production` environment and three secrets (guided in `setup/DEPLOYMENT.md`). **Watch:** SI-13, SI-16.
 
-**Status (2026-12-05): IMPLEMENTED, awaiting your verification.** Plan and decisions approved 2026-12-05 (D-029 to D-034, ADR-0010 to ADR-0012). Task rows:
+**Status (2026-12-07): IMPLEMENTED and DEPLOYED (Render API, Cloudflare Worker); final verification open.** Plan and decisions approved 2026-12-05 (D-029 to D-034, ADR-0010 to ADR-0012). The approved Deploy workflow ran on 2026-12-07 and both deployments succeeded, but its integrated smoke test passed only 9 of 13 checks: the four frontend checks failed because Cloudflare rejected the script's default client identity (TE-036, KI-16). The correction exists in the working tree, verified in the sandbox only (TE-038); it must pass all 13 checks live before Phase 2 can be submitted. **Not approved; Phase 3 unauthorized.** Task rows:
 
 | Task | Status | Evidence / note |
 |---|---|---|
@@ -95,14 +95,16 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 | API: `CAE_TRUSTED_PROXY_COUNT` (default 0) with `ProxyFix`; temporary forwarded-header diagnostic; probe and analyzer scripts | VERIFIED (sandbox); **procedure NOT RUN on the real deployment** | TE-021, TE-026; ADR-0011 status NOT ESTABLISHED |
 | API: `/api/v1/health` reports the build `commit`; OpenAPI and frontend types updated | VERIFIED (sandbox) | TE-021, TE-022 |
 | Container: `gunicorn.conf.py` binds `$PORT`, maps `RENDER_GIT_COMMIT`; fail-fast on bad config; control socket disabled so the non-root user needs no home directory | VERIFIED with real gunicorn as an unprivileged user (sandbox); Docker run by you found the control-socket error, fixed 2026-12-06 (D-038, KI-14); **rebuild to be re-run by you** | TE-023, TE-029 |
-| Frontend: demo-tier notice, wake-up explanation, 90 s status timeout, Build line | VERIFIED (sandbox, jsdom); browser NOT RUN | TE-022 |
-| Frontend: Workers Static Assets config, `_headers`, Wrangler pinned and locked | VERIFIED in Cloudflare's local runtime; **real deploy NOT RUN** | TE-024 |
-| `render.yaml` (free, Singapore, auto-deploy off, no secrets) | VERIFIED by guard tests; **Render NOT RUN, not schema-validated by Render** | TE-025 |
-| `deploy.yml` manual pipeline with approval gate; `ci.yml` extended (reusable, container, deployment-config) | `actionlint` clean, guard and mutation tests; **GitHub Actions NOT RUN** | TE-025, TE-027 |
-| `scripts/smoke_test.py` | VERIFIED end to end against local servers; real deployment NOT RUN | TE-026 |
+| Frontend: demo-tier notice, wake-up explanation, 90 s status timeout, Build line | VERIFIED (sandbox, jsdom); live: the site loads in a browser and shows `CAE API - Alive` (your report); notice and Build line not yet confirmed by you | TE-022, TE-037 |
+| Frontend: Workers Static Assets config, `_headers`, Wrangler pinned and locked | VERIFIED in Cloudflare's local runtime; **DEPLOYED 2026-12-07** (Worker `codeatlas`, 3 assets uploaded, version `f6921c85-...`); live headers confirmed by `curl` (your report) | TE-024, TE-035, TE-037 |
+| `render.yaml` (free, Singapore, auto-deploy off, no secrets) | VERIFIED by guard tests; **DEPLOYED**: Render built and ran the service from it (your report); Render's own validation not separately inspected | TE-025, TE-034 |
+| `deploy.yml` manual pipeline with approval gate; `ci.yml` extended (reusable, container, deployment-config) | `actionlint` clean, guard and mutation tests; **EXECUTED (your reports):** CI green on the push after the nine-file correction; Deploy workflow reached the `production` approval, was approved, deployed Render and Cloudflare; its final smoke step failed (KI-16) | TE-025, TE-027, TE-033, TE-034, TE-036 |
+| `scripts/smoke_test.py` | Local end-to-end VERIFIED (TE-026, TE-030); **live: 9 of 13 checks pass, 4 frontend checks FAILED on Cloudflare error 1010 (TE-036)**; User-Agent correction implemented and sandbox-verified (TE-038), **live 13-check pass NOT YET OBTAINED** | TE-026, TE-030, TE-036, TE-038, KI-15, KI-16 |
 | Runbook, rollback, verification guide, ADR-0010 to ADR-0012, provider checklist, README, module map | IMPLEMENTED | `setup/DEPLOYMENT.md`, `setup/PHASE_2_VERIFICATION.md` |
 | Phase 1 approval and Windows/Docker/CI verification | USER-VERIFIED | D-035 |
-| First real deployment, approval gate, smoke test, rollback rehearsal | **NOT RUN (yours)** | `setup/PHASE_2_VERIFICATION.md` E, F |
+| First real deployment and approval gate | **DONE (your reports)**: Render and Cloudflare deployed through the approved workflow | TE-034, TE-035 |
+| Corrected integrated smoke test, all 13 checks | **PENDING (yours)**: run the corrected script against the live site | `setup/PHASE_2_VERIFICATION.md` E |
+| Rollback rehearsal | **NOT RUN (yours)**, recommended | `setup/PHASE_2_VERIFICATION.md` F |
 
 ## Phase 3 - Authentication and account boundary
 **Scope:** Supabase Auth (Google + GitHub login), API token validation, local account mapping, `/users/me`, authorization helpers, login/logout UI.

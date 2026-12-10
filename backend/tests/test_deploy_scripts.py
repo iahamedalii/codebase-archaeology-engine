@@ -6,6 +6,7 @@ checked with the API's own log output and with synthetic logs, including every w
 must refuse to call a proxy chain "established".
 """
 
+import argparse
 import importlib.util
 import json
 import sys
@@ -51,6 +52,9 @@ class _Site:
 
     def __init__(self) -> None:
         self.bundle_api = "http://elsewhere.invalid"
+        self.seen_user_agents: list[str] = []
+        # Like Cloudflare's "error code: 1010": reject clients whose User-Agent starts with this.
+        self.reject_agent_prefix: str | None = None
 
 
 @contextmanager
@@ -63,6 +67,22 @@ def _static_web(site: _Site) -> Iterator[str]:
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
+            agent = self.headers.get("User-Agent", "")
+            site.seen_user_agents.append(agent)
+            if site.reject_agent_prefix and agent.lower().startswith(
+                site.reject_agent_prefix.lower()
+            ):
+                # What the real block page looked like: 403, plain text, the edge's own headers
+                # (SAMEORIGIN, same-origin) and none of the application's.
+                body = b"error code: 1010"
+                self.send_response(403)
+                self.send_header("Content-Type", "text/plain; charset=UTF-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("X-Frame-Options", "SAMEORIGIN")
+                self.send_header("Referrer-Policy", "same-origin")
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if self.path == "/assets/index-abc123.js":
                 body, ctype = f'const api="{site.bundle_api}";'.encode(), "text/javascript"
             else:  # every other path, /status included, gets the app (SPA fallback)
@@ -527,3 +547,241 @@ def test_smoke_test_still_fails_when_vary_really_lacks_origin() -> None:
 
         report = smoke.run_checks(_options(api, web), fetch=fetch, sleep=_short_sleep)
     assert _failed(report) == {"cors_varies_on_origin"}
+
+
+# --- the client's identity (found by the first deployment that included the frontend) -------------
+#
+# Cloudflare answered the default `Python-urllib/x` signature with HTTP 403 "error code: 1010", so
+# every frontend check failed although the site served correctly to browsers and to curl (KI-16).
+
+
+class _RecordUserAgent:
+    """WSGI wrapper that records the User-Agent of every request the API receives."""
+
+    def __init__(self, app: Any, sink: list[str]) -> None:
+        self.app, self.sink = app, sink
+
+    def __call__(self, environ: Any, start_response: Any) -> Any:
+        self.sink.append(str(environ.get("HTTP_USER_AGENT", "")))
+        return self.app(environ, start_response)
+
+
+@contextmanager
+def _server_recording_requests(status: int = 200) -> Iterator[tuple[str, list[dict[str, str]]]]:
+    """A bare HTTP server that records the (lower-cased) headers of every GET it receives."""
+    seen: list[dict[str, str]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen.append({k.lower(): v for k, v in self.headers.items()})
+            self.send_response(status)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *_args: object) -> None:
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}", seen
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
+def test_the_default_user_agent_is_honest_identifying_and_not_a_browser_or_the_python_default() -> (
+    None
+):
+    agent = smoke.USER_AGENT
+    assert agent.startswith("cae-smoke-test/")
+    assert (
+        "github.com/iahamedalii/codebase-archaeology-engine" in agent
+    )  # says where to read about it
+    for impersonation in ("Mozilla", "Chrome", "Safari", "Firefox", "Edg/"):
+        assert impersonation not in agent
+    assert "python-urllib" not in agent.lower()
+    assert 0 < len(agent) <= smoke.MAX_USER_AGENT_CHARS
+    assert agent.isprintable()
+
+
+@pytest.mark.parametrize("status", [200, 404, 403])
+def test_http_fetch_sends_the_identifying_user_agent_for_success_and_error_responses(
+    status: int,
+) -> None:
+    # 200 takes the normal urllib path; 4xx takes the HTTPError path. Both must identify the client.
+    with _server_recording_requests(status) as (base, seen):
+        response = smoke.http_fetch("GET", f"{base}/", {"Accept": "text/html"}, 3.0)
+    assert response.status == status
+    assert [r["user-agent"] for r in seen] == [smoke.USER_AGENT]
+    assert not seen[0]["user-agent"].lower().startswith("python-urllib")
+    assert seen[0]["accept"] == "text/html"  # other request headers are untouched
+
+
+@pytest.mark.parametrize("name", ["User-Agent", "user-agent", "USER-AGENT"])
+def test_http_fetch_lets_a_caller_replace_the_user_agent_instead_of_adding_a_second(
+    name: str,
+) -> None:
+    with _server_recording_requests() as (base, seen):
+        smoke.http_fetch("GET", f"{base}/", {name: "custom-client/9"}, 3.0)
+    assert [r["user-agent"] for r in seen] == ["custom-client/9"]
+
+
+def test_http_fetch_still_combines_repeated_headers_when_it_sets_a_user_agent() -> None:
+    # The two fixes must coexist: the repeated-header handling is unchanged by the identity change.
+    lines = [("Vary", "Origin"), ("Vary", "Accept-Encoding")]
+    with _static_server_sending(200, lines) as base:
+        response = smoke.http_fetch("GET", f"{base}/", {}, 3.0)
+    assert response.headers["vary"] == "Origin, Accept-Encoding"
+
+
+def test_every_request_of_a_smoke_run_carries_the_default_user_agent() -> None:
+    site = _Site()
+    api_seen: list[str] = []
+    with _static_web(site) as web:
+        wrap = lambda app: _RecordUserAgent(app, api_seen)  # noqa: E731
+        with _api(wrap, cors_allowed_origins=web) as api:
+            site.bundle_api = api
+            report = smoke.run_checks(_options(api, web), sleep=_short_sleep)
+    assert report.ok, report.results
+    assert len(api_seen) >= 7 and len(site.seen_user_agents) == 3  # health..preflights; web: 3 GETs
+    assert set(api_seen) | set(site.seen_user_agents) == {smoke.USER_AGENT}
+
+
+def test_a_configured_user_agent_reaches_every_request_of_a_smoke_run() -> None:
+    site = _Site()
+    api_seen: list[str] = []
+    with _static_web(site) as web:
+        wrap = lambda app: _RecordUserAgent(app, api_seen)  # noqa: E731
+        with _api(wrap, cors_allowed_origins=web) as api:
+            site.bundle_api = api
+            options = _options(api, web, user_agent="ops-check/2 (contact: me)")
+            report = smoke.run_checks(options, sleep=_short_sleep)
+    assert report.ok, report.results
+    assert set(api_seen) | set(site.seen_user_agents) == {"ops-check/2 (contact: me)"}
+
+
+def test_the_configured_user_agent_applies_through_a_custom_transport_too() -> None:
+    # run_checks must not rely on http_fetch's own default: any `fetch` receives the configured one.
+    seen: list[str] = []
+
+    def transport(method: str, url: str, headers: dict[str, str], timeout: float) -> Any:
+        seen.append(headers.get("User-Agent", "<missing>"))
+        return smoke.http_fetch(method, url, headers, timeout)
+
+    with _deployment() as (api, web):
+        smoke.run_checks(_options(api, web), fetch=transport, sleep=_short_sleep)
+    assert seen
+    assert set(seen) == {smoke.USER_AGENT}
+
+
+def test_smoke_test_passes_against_an_edge_that_rejects_the_python_default_signature() -> None:
+    site = _Site()
+    site.reject_agent_prefix = "Python-urllib"
+    with _static_web(site) as web, _api(cors_allowed_origins=web) as api:
+        site.bundle_api = api
+        report = smoke.run_checks(_options(api, web), sleep=_short_sleep)
+    assert report.ok, report.results
+    assert len(report.results) == 13  # all of them: 3 API + 6 CORS + 4 frontend
+    assert set(site.seen_user_agents) == {smoke.USER_AGENT}
+
+
+def test_the_old_python_identity_reproduces_the_observed_nine_pass_four_fail_result() -> None:
+    site = _Site()
+    site.reject_agent_prefix = "Python-urllib"
+    with _static_web(site) as web, _api(cors_allowed_origins=web) as api:
+        site.bundle_api = api
+        report = smoke.run_checks(
+            _options(api, web, user_agent="Python-urllib/3.13"), sleep=_short_sleep
+        )
+    passed = {name for name, ok, _ in report.results if ok}
+    assert len(passed) == 9
+    assert _failed(report) == {
+        "web_root",
+        "web_deep_link_serves_the_app",
+        "web_security_headers",
+        "web_bundle_points_at_the_api",
+    }
+    details = {name: detail for name, _, detail in report.results}
+    for name in _failed(report):
+        assert "error 1010" in details[name], (name, details[name])  # the cause is named
+    assert "HTTP 403" in details["web_root"]
+    assert "x-frame-options='SAMEORIGIN'" in details["web_security_headers"]  # the edge's page
+
+
+def test_a_failing_frontend_is_still_a_failure_with_the_new_identity() -> None:
+    # The identity change must not make the checks lenient: a missing app is still reported.
+    site = _Site()
+    with _static_web(site) as web, _api(cors_allowed_origins=web) as api:
+        site.bundle_api = "https://some-other-api.example"
+        report = smoke.run_checks(_options(api, web), sleep=_short_sleep)
+    assert _failed(report) == {"web_bundle_points_at_the_api"}
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "expected"),
+    [
+        (403, b"error code: 1010", True),
+        (403, b"Error Code: 1010", True),  # case-insensitive
+        (403, b"<html>Forbidden</html>", False),
+        (403, b"error code: 1020", False),  # a different Cloudflare rule is not mistaken for it
+        (200, b"error code: 1010", False),
+        (404, b"error code: 1010", False),
+    ],
+)
+def test_only_the_real_cloudflare_block_page_is_recognised(
+    status: int, body: bytes, expected: bool
+) -> None:
+    assert smoke.blocked_by_cloudflare(smoke.Response(status, {}, body)) is expected
+
+
+@pytest.mark.parametrize("value", ["", "   ", "a\r\nX-Injected: 1", "bad\x00agent", "x" * 201])
+def test_the_user_agent_option_rejects_empty_oversized_and_header_injecting_values(
+    value: str,
+) -> None:
+    with pytest.raises(argparse.ArgumentTypeError):
+        smoke._user_agent(value)
+
+
+def test_the_user_agent_option_trims_and_accepts_a_normal_value() -> None:
+    assert (
+        smoke._user_agent("  my-check/1 (+https://example.test)  ")
+        == "my-check/1 (+https://example.test)"
+    )
+
+
+def test_the_command_line_sends_the_user_agent_it_was_given(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    site = _Site()
+    with _static_web(site) as web, _api(cors_allowed_origins=web) as api:
+        site.bundle_api = api
+        code = smoke.main(
+            [
+                "--api-origin",
+                api,
+                "--web-origin",
+                web,
+                "--user-agent",
+                "cli-test/3",
+                "--cold-start-timeout",
+                "5",
+            ]
+        )
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "User-Agent: cli-test/3" in out
+    assert set(site.seen_user_agents) == {"cli-test/3"}
+
+
+def test_the_command_line_default_is_the_identifying_user_agent(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    site = _Site()
+    with _static_web(site) as web, _api(cors_allowed_origins=web) as api:
+        site.bundle_api = api
+        code = smoke.main(["--api-origin", api, "--web-origin", web, "--cold-start-timeout", "5"])
+    assert code == 0, capsys.readouterr().out
+    assert set(site.seen_user_agents) == {smoke.USER_AGENT}

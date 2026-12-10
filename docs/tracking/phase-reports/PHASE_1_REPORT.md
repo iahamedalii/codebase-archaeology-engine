@@ -3,7 +3,7 @@
 Format: Document 08 section 11. Date: 2026-12-03. Phase 1 was authorised by you on 2026-12-03 (D-026). **Phase 2 has not been started.**
 
 ## Phase and status
-- **Phase 1 - Local skeleton and reproducibility. Status: IMPLEMENTED; awaiting your verification and approval.** Not "complete": the gate requires you to verify on Windows 11, which has not happened.
+- **Phase 1 - Local skeleton and reproducibility. Status: IMPLEMENTED; awaiting your verification and approval.** *(Status update 2026-12-07: approved by you on 2026-12-04 after your own verification, D-035. The text below is the report as delivered on 2026-12-03.)* Not "complete": the gate requires you to verify on Windows 11, which has not happened.
 - **Requirements touched (traceability rows updated to IN PROGRESS, never beyond the Phase 1 part):** FR-21 (error envelope foundation), NFR-01, NFR-02, NFR-08 (API entry only), NFR-09, NFR-10, NFR-11, NFR-12, NFR-13 (groundwork), NFR-14 (tokens).
 - **Not in scope and not built:** authentication, database, Redis/RQ, Neo4j, deployment, AI, repository analysis.
 - **Spec issues:** SI-03 resolved (ADR-0007); SI-16 partly resolved; SI-17 partly answered.

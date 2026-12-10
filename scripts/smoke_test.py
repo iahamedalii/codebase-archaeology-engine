@@ -2,9 +2,12 @@
 """Post-deployment smoke test for the deployed API and frontend (Document 07 step 10). Stdlib only.
 
   python scripts/smoke_test.py --api-origin https://cae-api.onrender.com \\
-      --web-origin https://cae-web.example.workers.dev [--expect-commit <git sha>]
+      --web-origin https://codeatlas.example.workers.dev [--expect-commit <git sha>]
 
 Add --api-only to judge just the API (the deploy workflow does this before it deploys the web).
+Every request identifies itself with an explicit User-Agent (``--user-agent`` overrides it): the
+default ``Python-urllib/x`` signature is rejected by Cloudflare with "error code: 1010" (HTTP 403),
+which once made every frontend check fail although the site was serving correctly (KI-16).
 Origins are scheme://host only (no path). The script waits for a sleeping free-tier API to wake
 (``--cold-start-timeout``) and, with ``--expect-commit``, keeps polling ``/api/v1/health`` until the
 API reports that commit (``--deploy-timeout``), so "the deploy finished" and "the right code is
@@ -24,6 +27,13 @@ from typing import NamedTuple
 
 EVIL_ORIGIN = "https://not-allowed.example"
 POLL_SECONDS = 10.0
+
+# An honest, identifying client name, not a browser impersonation: it says what the client is and
+# where to read about it. Python's default "Python-urllib/x" is rejected by Cloudflare (error 1010).
+USER_AGENT = "cae-smoke-test/1.0 (+https://github.com/iahamedalii/codebase-archaeology-engine)"
+MAX_USER_AGENT_CHARS = 200
+# Cloudflare's block page for a rejected client signature (HTTP 403, plain-text body).
+CLOUDFLARE_BLOCK_MARKER = b"error code: 1010"
 
 
 class Response(NamedTuple):
@@ -52,8 +62,14 @@ def combine_headers(pairs: Iterable[tuple[str, str]]) -> dict[str, str]:
 
 
 def http_fetch(method: str, url: str, headers: dict[str, str], timeout: float) -> Response:
-    """One HTTP request. Returns 4xx/5xx responses instead of raising; transport errors raise."""
-    request = urllib.request.Request(url, method=method, headers=headers)  # noqa: S310
+    """One HTTP request. Returns 4xx/5xx responses instead of raising; transport errors raise.
+
+    Sends ``USER_AGENT`` unless the caller supplied its own ``User-Agent`` header (urllib folds the
+    header name's case, so a caller's ``user-agent`` replaces the default rather than adding to it).
+    """
+    request = urllib.request.Request(  # noqa: S310
+        url, method=method, headers={"User-Agent": USER_AGENT, **headers}
+    )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as resp:  # noqa: S310
             return Response(resp.status, combine_headers(resp.headers.items()), resp.read())
@@ -84,6 +100,22 @@ class Options:
     deploy_timeout: float = 600.0
     request_timeout: float = 20.0
     check_web: bool = True  # False: judge only the API (used between the API and web deploys)
+    user_agent: str = USER_AGENT  # sent on every request, whichever `fetch` is used
+
+
+def blocked_by_cloudflare(response: Response) -> bool:
+    """True for Cloudflare's "client signature banned" page (403 with ``error code: 1010``)."""
+    return response.status == 403 and CLOUDFLARE_BLOCK_MARKER in response.body.lower()
+
+
+def _explain(response: Response, detail: str) -> str:
+    """Add the likely cause to a detail line; the pass/fail outcome is never affected."""
+    if blocked_by_cloudflare(response):
+        return (
+            f"{detail} (Cloudflare error 1010: it rejected this client's User-Agent, not the app. "
+            "Try --user-agent; see docs/setup/DEPLOYMENT.md, troubleshooting)"
+        )
+    return detail
 
 
 def _wait_for_api(
@@ -122,13 +154,24 @@ def _json_field(body: str, name: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _with_user_agent(fetch: Fetch, user_agent: str) -> Fetch:
+    """Wrap `fetch` so every request carries `user_agent`, whichever transport is used."""
+
+    def send(method: str, url: str, headers: dict[str, str], timeout: float) -> Response:
+        return fetch(method, url, {"User-Agent": user_agent, **headers}, timeout)
+
+    return send
+
+
 def run_checks(
     opts: Options, fetch: Fetch = http_fetch, sleep: Callable[[float], None] = time.sleep
 ) -> Report:
     report = Report()
+    fetch = _with_user_agent(fetch, opts.user_agent)
     api, web = opts.api_origin, opts.web_origin
     t = opts.request_timeout
     print(f"Smoke test: API {api}  |  web {web}", flush=True)
+    print(f"User-Agent: {opts.user_agent}", flush=True)
 
     print("API", flush=True)
     if not _wait_for_api(opts, fetch, report, sleep):
@@ -190,24 +233,34 @@ def run_checks(
     print("Frontend", flush=True)
     root = fetch("GET", f"{web}/", {"Accept": "text/html"}, opts.cold_start_timeout)
     page = root.body.decode("utf-8", "replace")
-    report.check("web_root", root.status == 200 and 'id="root"' in page, f"HTTP {root.status}")
+    report.check(
+        "web_root",
+        root.status == 200 and 'id="root"' in page,
+        _explain(root, f"HTTP {root.status}"),
+    )
     deep = fetch("GET", f"{web}/status", {"Accept": "text/html", "Sec-Fetch-Mode": "navigate"}, t)
     report.check(
         "web_deep_link_serves_the_app",
         deep.status == 200 and b'id="root"' in deep.body,
-        f"HTTP {deep.status} for /status",
+        _explain(deep, f"HTTP {deep.status} for /status"),
     )
     report.check(
         "web_security_headers",
         root.headers.get("x-content-type-options") == "nosniff"
         and root.headers.get("x-frame-options") == "DENY",
-        f"nosniff={root.headers.get('x-content-type-options')!r}, "
-        f"x-frame-options={root.headers.get('x-frame-options')!r}",
+        _explain(
+            root,
+            f"nosniff={root.headers.get('x-content-type-options')!r}, "
+            f"x-frame-options={root.headers.get('x-frame-options')!r}",
+        ),
     )
     scripts = re.findall(r'src="(/assets/[^"]+\.js)"', page)
     if not scripts:
+        where = "index.html" if root.status == 200 else f"the page (it answered HTTP {root.status})"
         report.check(
-            "web_bundle_points_at_the_api", False, "no /assets/*.js script found in index.html"
+            "web_bundle_points_at_the_api",
+            False,
+            _explain(root, f"no /assets/*.js script found in {where}"),
         )
     else:
         bundle = fetch("GET", f"{web}{scripts[0]}", {}, t)
@@ -219,6 +272,15 @@ def run_checks(
             else f"{scripts[0]} does NOT contain {api} (wrong VITE_API_BASE_URL at build time?)",
         )
     return report
+
+
+def _user_agent(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned or len(cleaned) > MAX_USER_AGENT_CHARS:
+        raise argparse.ArgumentTypeError(f"must be 1 to {MAX_USER_AGENT_CHARS} characters")
+    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in cleaned):
+        raise argparse.ArgumentTypeError("must not contain control characters (header injection)")
+    return cleaned
 
 
 def _origin(value: str) -> str:
@@ -240,6 +302,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--api-only", action="store_true", help="skip the frontend checks (API stage of a deploy)"
     )
+    parser.add_argument(
+        "--user-agent",
+        type=_user_agent,
+        default=USER_AGENT,
+        help="User-Agent sent on every request (default: %(default)s)",
+    )
     args = parser.parse_args(argv)
     report = run_checks(
         Options(
@@ -249,6 +317,7 @@ def main(argv: list[str] | None = None) -> int:
             cold_start_timeout=args.cold_start_timeout,
             deploy_timeout=args.deploy_timeout,
             check_web=not args.api_only,
+            user_agent=args.user_agent,
         )
     )
     failed = [name for name, passed, _ in report.results if not passed]

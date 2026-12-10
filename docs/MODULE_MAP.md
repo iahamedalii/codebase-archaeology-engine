@@ -51,7 +51,7 @@ Client/server boundary: pages never call `fetch` or build URLs; they use TanStac
 | `frontend/public/_headers` | Baseline security headers and immutable caching for `/assets/*` |
 | `.github/workflows/ci.yml` | CI; also callable by the deploy workflow (`workflow_call`) |
 | `.github/workflows/deploy.yml` | The only deployment path: manual, approved, on `main` (ADR-0012) |
-| `scripts/smoke_test.py` | Post-deployment checks: API, CORS, frontend, bundle target, commit |
+| `scripts/smoke_test.py` | Post-deployment checks: API, CORS, frontend, bundle target, commit; sends an explicit identifying User-Agent on every request (D-039), combines repeated response headers |
 | `scripts/probe_proxy_chain.py`, `scripts/analyze_proxy_logs.py` | Controlled proxy-chain procedure (ADR-0011) |
 | `backend/tests/test_deployment_config.py` | Guard tests over the real deployment files |
 

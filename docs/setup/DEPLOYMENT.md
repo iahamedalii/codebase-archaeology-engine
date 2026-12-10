@@ -1,4 +1,4 @@
-﻿# Deployment runbook (Phase 2)
+# Deployment runbook (Phase 2)
 
 How the project is deployed, how to set it up the first time, how to deploy and roll back, and what the limits are. Decisions: [ADR-0010](../adr/0010-hosting-and-deployment-topology.md) (hosting), [ADR-0011](../adr/0011-cross-origin-access-and-client-identity.md) (CORS and client identity), [ADR-0012](../adr/0012-deployment-pipeline-and-rollback.md) (pipeline).
 
@@ -22,16 +22,29 @@ flowchart LR
 | API | Render free web service (Docker) | `render.yaml`, `backend/Dockerfile`, `backend/gunicorn.conf.py` | `RENDER_DEPLOY_HOOK_URL`; `CAE_CORS_ALLOWED_ORIGINS` set in Render |
 | Pipeline | GitHub Actions | `.github/workflows/deploy.yml`, `ci.yml` | the `production` Environment |
 
+**Deployed resources (public identifiers, D-040; first deployed 2026-12-07):**
+
+| Item | Value |
+|---|---|
+| Repository | `https://github.com/iahamedalii/codebase-archaeology-engine`, branch `main` |
+| API (Render service `cae-api`, free, Singapore) | `https://cae-api-ec8f.onrender.com`; `GET /api/v1/health` reported commit `615e080e045a5a8007487fd60cc72d15fadadba7` after the first approved deployment |
+| Frontend (Cloudflare Worker `codeatlas`) | `https://codeatlas.ahamedali.workers.dev`; first version `f6921c85-2522-4304-bc98-d672861cb9bc` |
+| GitHub `production` environment | variables `API_ORIGIN`, `WEB_ORIGIN`, `HOSTING_TIER=demo`; secrets `RENDER_DEPLOY_HOOK_URL`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (values are never recorded) |
+
+The Worker is named `codeatlas` in `frontend/wrangler.jsonc`; earlier text and tests that mention `cae-web` use it only as a placeholder or example.
+
 Not deployed in this phase: database, queue, worker, graph, authentication, AI, analysis.
 
-## 2. What has and has not been verified
+## 2. What has and has not been verified (status 2026-12-07)
 
-| Verified by the builder (sandbox, Linux) | **Not run** (you run these; steps below) |
-|---|---|
-| Backend 146 tests on Python 3.12 and 3.13; frontend 32 tests; lint, types, format, build | Docker build and run |
-| Real gunicorn with Render-style `PORT` and `RENDER_GIT_COMMIT`; CORS preflight 204 and 403; bad config refuses to start; clean start as an unprivileged user with no home directory (the container's situation, TE-029) | Any Render or Cloudflare account step, any real deployment |
-| Wrangler dry run, and the SPA fallback and headers in Cloudflare's local runtime | GitHub Actions execution, the approval gate, the deploy hook |
-| Smoke test, probe and analyzer end to end against local servers; workflow linting; guard tests | The proxy-chain procedure (section 8) against the real API |
+| Verified by the builder (sandbox, Linux) | Executed by you and reported (the builder did not observe it) | **Not yet verified** |
+|---|---|---|
+| Backend 174 tests on Python 3.12 and 3.13, frontend 32 tests; lint, types, format, build (TE-021, TE-022, TE-038) | Windows checks before the push (145 backend passed, 1 platform skip, 32 frontend; TE-031); Docker build and run (found KI-14, since fixed) | **The corrected smoke test passing all 13 checks against the live site** (the Phase 2 gate evidence; KI-16) |
+| Real gunicorn with Render-style `PORT` and `RENDER_GIT_COMMIT`, CORS preflight 204 and 403, bad config refuses to start, clean start as an unprivileged user with no home (TE-023, TE-029) | CI green on the push after the nine-file correction (TE-033); manual Deploy workflow reached the `production` approval, was approved (TE-034) | Browser confirmation of the demo-tier notice, the Build line and the wake-up message (you saw `CAE API - Alive`) |
+| Wrangler dry run, SPA fallback and headers in Cloudflare's local runtime (TE-024) | Render deployment succeeded and its 9 API and CORS checks passed live; the API reported commit `615e080e...` (TE-034) | Rollback rehearsal; provider-side rollbacks |
+| Smoke test, probe and analyzer end to end against local servers, including an emulator of Cloudflare's error-1010 block page; guard tests; workflow linting (TE-026, TE-030, TE-038) | Cloudflare deployment succeeded: Worker `codeatlas`, 3 assets uploaded, version `f6921c85-...` (TE-035); the frontend loads in a browser and reaches the API; `curl` shows the application headers (TE-037) | The proxy-chain procedure (section 8); Cloudflare Free-plan hard-stop behaviour |
+
+The first full smoke run after both deployments passed **9 of 13** checks: the four frontend checks failed with HTTP 403 `error code: 1010` because Cloudflare rejected the script's default `Python-urllib` client identity (TE-036, KI-16). The script now sends an explicit identifying `User-Agent`; that correction is verified only in the sandbox until you run it (section 5).
 
 Dashboard menu names below are from provider documentation and may have moved; each step ends with an outcome to check rather than relying on exact labels.
 
@@ -90,7 +103,15 @@ In the repository: **Settings, Environments, New environment**, name exactly `pr
 python scripts/smoke_test.py --api-origin https://<your-api>.onrender.com --web-origin https://codeatlas.<subdomain>.workers.dev
 ```
 
-Add `--expect-commit <40-char sha>` to require that exact commit. Exit code 0 means every check passed. Then open the frontend in a browser: the demo-tier notice shows under the header; **System status** shows the service, version and a Build line with the first 7 characters of the commit. After the API has been idle 15+ minutes the status page shows the "taking longer than usual" explanation and then the result.
+Add `--expect-commit <40-char sha>` to require that exact commit. Exit code 0 means every check passed (13 checks for a full run: 3 API, 6 CORS, 4 frontend; with `--api-only` the 9 API and CORS checks).
+
+The script identifies itself with an explicit `User-Agent` (`cae-smoke-test/1.0 (+https://github.com/iahamedalii/codebase-archaeology-engine)`) and prints it at the start of every run. Cloudflare rejects Python's default `Python-urllib/x` identity with HTTP 403 `error code: 1010` (KI-16). **Before the first run of the corrected script, check that Cloudflare accepts the new identity** (it must answer HTTP 200 with the application's HTML, not 403):
+
+```powershell
+curl.exe -i -A "cae-smoke-test/1.0 (+https://github.com/iahamedalii/codebase-archaeology-engine)" https://codeatlas.ahamedali.workers.dev/
+```
+
+Then run the smoke test. To use a different identity without changing code, pass `--user-agent "<text>"` (1 to 200 characters, no control characters). The deploy workflow uses the default. Then open the frontend in a browser: the demo-tier notice shows under the header; **System status** shows the service, version and a Build line with the first 7 characters of the commit. After the API has been idle 15+ minutes the status page shows the "taking longer than usual" explanation and then the result.
 
 ## 6. Configuration reference
 
@@ -160,6 +181,7 @@ No database exists yet, so there are no data migrations to reverse. From Phase 4
 | "Render rejected the deploy hook call" | Hook regenerated or service deleted; copy the current hook into the GitHub secret. |
 | API deploy "gave up" waiting for the commit | Build failed or is slow: read Render's deploy log. The Docker build on the free tier can be slow; run the workflow again. |
 | `wrangler deploy` authentication error | Token expired, wrong account, or missing permission. Recreate with the **Edit Cloudflare Workers** template for your account. |
+| Smoke test fails the four frontend checks with `HTTP 403` and the detail names `Cloudflare error 1010`; the site works in a browser and with `curl` | Cloudflare rejected the client's `User-Agent` signature (the old script announced `Python-urllib/x`; KI-16). Use the current `scripts/smoke_test.py` (explicit identity). Test the identity with the `curl.exe -A` command in section 5; if that string is itself rejected (403 `error code: 1010`), try `--user-agent "Mozilla/5.0 (compatible; cae-smoke-test/1.0; +https://github.com/iahamedalii/codebase-archaeology-engine)"`, then a browser-like value, and tell the builder which one worked. The deploy workflow only changes after you authorise it. Do not change a Cloudflare security setting to make the check pass. |
 | Smoke test fails `cors_varies_on_origin`, but the API sends `Vary: Origin` | An older `scripts/smoke_test.py` kept only the last of several `Vary` header lines (Render adds its own `Vary: Accept-Encoding`). Fixed 2026-12-07 (KI-15); update the script. |
 | Container log shows `Control server error ... Permission denied: '/home/...'` | Gunicorn's control socket wants a home directory the non-root user does not have. It is disabled in `backend/gunicorn.conf.py` (D-038); if it reappears, that setting was removed or overridden. |
 | Container will not start; log shows `invalid CORS origin` | The allowlist has a path, trailing slash, wildcard, or (in production) `http://`. |

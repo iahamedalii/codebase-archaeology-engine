@@ -28,7 +28,9 @@ Provider Git integrations (Render auto-deploy, Cloudflare Workers Builds, Vercel
 Slower and more manual than auto-deploy by design. A free Render build plus cold start can take many minutes (the API wait is 15 minutes). Secrets: `RENDER_DEPLOY_HOOK_URL`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; variables `API_ORIGIN`, `WEB_ORIGIN`, `HOSTING_TIER`. The Cloudflare token should be scoped to this account and given an expiry; rotation steps are in the runbook. Workflow action versions (`@v7`) were verified on 2026-12-03 and are not pinned to SHAs (hardening in Phase 13).
 
 ## Verification
-`actionlint` (with shellcheck) clean on both workflows; guard tests; mutation tests; every script the workflow calls was run locally. **Not run:** GitHub Actions execution, the approval gate, the Render hook, `wrangler deploy` against Cloudflare. The owner performs and reports these (`docs/setup/DEPLOYMENT.md`, `PHASE_2_VERIFICATION.md`).
+`actionlint` (with shellcheck) clean on both workflows; guard tests; mutation tests; every script the workflow calls was run locally. **Not run (as of the original decision):** GitHub Actions execution, the approval gate, the Render hook, `wrangler deploy` against Cloudflare.
+
+**Update 2026-12-07 (owner's reports, TE-033 to TE-036):** all of these ran. The workflow was dispatched on `main`, CI passed, the `production` approval was requested and granted, the Render hook deployed commit `615e080e045a5a8007487fd60cc72d15fadadba7` (proven by `/health`), `wrangler deploy` published the Worker, and the final smoke step ran. That step failed 4 of 13 checks because the script's default client identity was rejected by Cloudflare (KI-16, D-039); the pipeline's ordering, approval and API proof worked as designed. Rollback has not been rehearsed. The owner performs and reports these (`docs/setup/DEPLOYMENT.md`, `PHASE_2_VERIFICATION.md`).
 
 ## Affected artifacts
 `.github/workflows/deploy.yml`, `.github/workflows/ci.yml`, `render.yaml`, `scripts/smoke_test.py`, `backend/tests/test_deployment_config.py`.

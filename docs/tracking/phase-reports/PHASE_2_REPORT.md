@@ -1,18 +1,24 @@
 # Phase 2 report - Early deployment and CI/CD groundwork
 
-Date: 2026-12-05 (updated 2026-12-07; post-delivery corrections in sections 10 and 11). Builder: Claude. Decisions: D-029 to D-038. ADRs: 0010, 0011, 0012. Amendment: AM-10.
+Date: 2026-12-05 (updated 2026-12-07; post-delivery corrections in sections 10 and 11; first deployment and the User-Agent finding in section 12). Builder: Claude. Decisions: D-029 to D-040. ADRs: 0010, 0011, 0012. Amendment: AM-10.
 
 ## 1. Phase and status
 
-**Phase 2 - IMPLEMENTED, awaiting final deployment verification and user approval.** Local verification has passed. The Render API is deployed and healthy, and its health, readiness, and CORS behaviour have been verified against the live service. The GitHub `production` environment, its three secrets, and its three variables have been configured. The Cloudflare frontend has not yet been deployed: the manual GitHub Actions deployment workflow has not been executed. The first live smoke-test run therefore passed all nine API/CORS checks and failed the four frontend checks because the frontend deployment was still pending. The corrected smoke-test script has not yet been rerun after a frontend deployment. Phase 3 has not started.
+**Phase 2 - IMPLEMENTED and DEPLOYED; final verification is open; not approved. Phase 3 has not started and is not authorized.**
+
+- Implemented and locally verified: the work described below, 206 automated tests in the builder's sandbox (174 backend, 32 frontend) after the latest correction.
+- **Deployed (your reports, 2026-12-07):** the manual Deploy workflow ran on `main`, stopped at the `production` approval, was approved, and then deployed the Render API (commit `615e080e045a5a8007487fd60cc72d15fadadba7`, health and readiness live) and the Cloudflare Worker `codeatlas` (3 assets uploaded, version `f6921c85-2522-4304-bc98-d672861cb9bc`). The site loads in a browser and its System status shows `CAE API - Alive`.
+- **Verification result so far:** the integrated smoke test passed **9 of 13** checks (all API and CORS checks) and **failed the 4 frontend checks**; the workflow ended with exit code 1. The cause was the smoke test's own client identity: Cloudflare rejected the default `Python-urllib` User-Agent with HTTP 403 `error code: 1010` (KI-16), although the site was serving correctly to `curl`, a browser-like client and a browser (TE-036, TE-037).
+- **Correction (not yet verified live):** `scripts/smoke_test.py` now sends an explicit, identifying User-Agent (D-039); 28 regression tests; verified in the sandbox only (TE-038). It is in the working tree and not committed.
+- **Pending:** the corrected smoke test passing **all 13 checks** against the live site (the gate evidence), browser confirmation of the demo-tier notice and Build line, rollback rehearsal, the proxy-chain procedure (before Phase 5), and your explicit approval.
 
 ### Scope delivered (Document 06 section 5, with your approved decisions)
 | Required | Delivered | State |
 |---|---|---|
-| Deploy a minimal frontend and API | Cloudflare Workers Static Assets config; Render Blueprint and container behaviour; one deploy workflow | Configuration implemented; Render API deployed and verified; Cloudflare frontend deployment pending |
+| Deploy a minimal frontend and API | Cloudflare Workers Static Assets config; Render Blueprint and container behaviour; one deploy workflow | **Deployed 2026-12-07** (Render API live and verified; Cloudflare Worker `codeatlas` published and loading in a browser); the integrated smoke test is not yet passing (4 frontend checks, KI-16) |
 | Environment separation and secrets | Single deployed environment plus local; secrets only on the GitHub `production` Environment; build-time vs runtime values documented | IMPLEMENTED; guard-tested |
-| CI for lint, types, tests, build | Existing CI extended: reusable by the deploy workflow, container started the way Render starts it, deployment-configuration job | Implemented; baseline CI previously passed; updated changes await push and CI execution |
-| Manual deployment trigger with safe environment separation | `deploy.yml`: manual, `main` only, CI first, approval gate, API then frontend, smoke test | Implemented and locally inspected; workflow execution pending |
+| CI for lint, types, tests, build | Existing CI extended: reusable by the deploy workflow, container started the way Render starts it, deployment-configuration job | Implemented; CI reported green on the push after the nine-file correction (TE-033) |
+| Manual deployment trigger with safe environment separation | `deploy.yml`: manual, `main` only, CI first, approval gate, API then frontend, smoke test | **Executed 2026-12-07:** manual dispatch, `production` approval requested and granted, both providers deployed; the final smoke step failed (TE-034, TE-036, KI-16) |
 | Health checks, logs, rollback basics | `/health` reports the deployed commit; smoke test proves it; log fields; rollback by redeploying an earlier commit; runbook | IMPLEMENTED; rollback **not rehearsed** |
 | Worker, database, graph kept minimal | Untouched ("not deployed yet") | As specified |
 | Hosting reassessment (your request) | Researched and approved before any implementation | Done (ADR-0010) |
@@ -22,10 +28,11 @@ Traceability: NFR-13 (deployment), NFR-10 (portability), NFR-09 (observability),
 ### Gate status (Document 06): "minimal deployed frontend and API reachable, configuration safe, deployment documented, CI runs on repository changes"
 | Gate element | Status |
 |---|---|
-| Deployed and reachable | Render API is deployed and reachable; Cloudflare frontend deployment remains pending. |
-| Configuration safe | Deployment configuration is guard-tested; GitHub production environment and required secrets/variables are configured. End-to-end deployment safety remains to be verified by executing the workflow. |
-| Documented | Done: runbook, verification guide, three ADRs. |
-| CI runs on repository changes | Existing CI ran green on the earlier push. The current nine-file working-tree update has not yet been committed or pushed, so CI for these latest changes is pending. |
+| Deployed and reachable | **Yes, reported by you:** the Render API answers health, readiness and CORS checks live; the Cloudflare Worker serves the application, which loads in a browser and reaches the API (`CAE API - Alive`). |
+| Configuration safe | Guard-tested; the `production` approval gate worked in a real run; Render Auto-Deploy and the Cloudflare Git integration are off (your confirmation of these two settings in section E step 6 is still requested). |
+| Documented | Done: runbook, verification guide, three ADRs; reconciled with the deployment evidence on 2026-12-07. |
+| CI runs on repository changes | Yes: CI reported green on the push after the nine-file correction (TE-033). The new User-Agent correction has not been pushed, so its CI run is pending. |
+| **Integrated verification (13 checks)** | **Not met yet:** 9 of 13 passed; the 4 frontend failures are KI-16. The corrected script must pass all 13 live. |
 
 ## 2. Implementation
 
@@ -65,37 +72,41 @@ Removed: none.
 
 ## 4. Verification evidence
 
-See `docs/tracking/TEST_EVIDENCE.md` TE-021 to TE-030 for sandbox evidence and the latest local/live checks. The live deployment observations below are from the user's verification on 2026-12-07.
+See `docs/tracking/TEST_EVIDENCE.md` TE-021 to TE-039. TE-031 to TE-037 are **your reports** (the builder did not observe them); the others are builder runs. The historical failures are recorded as failures.
 
-| Check | Result |
-|---|---|
-| `python scripts/dev.py check` (user's Windows environment) | Exit 0. Ruff, format, mypy, TypeScript, ESLint, Prettier and production build clean; **145 backend tests passed, 1 platform-specific test skipped** (Gunicorn runtime test); **32 frontend tests passed** |
-| Backend on Python 3.13.18 (uv) | ruff and mypy clean; **146 passed** |
-| Real gunicorn as an unprivileged user with no home directory (added after your Docker finding) | The exact error reproduced with the old config; clean start with the fix; automated test with a mutation check (TE-029) |
-| `npm audit` | 0 vulnerabilities (445 packages) |
-| Real gunicorn with Render-style `PORT`, `RENDER_GIT_COMMIT`, CORS | Listening on the supplied port; `/health` returned the supplied commit; preflight 204 and 403; wildcard and `http://` origins stopped startup (exit 3) |
-| Wrangler dry run and `wrangler dev` | Config valid without credentials; SPA fallback, security headers, immutable caching and `_headers` behaviour observed; missing asset returns the app (KI-10) |
-| Guard tests with three mutation checks | 22 tests; each dangerous mutation failed the suite as intended |
-| Smoke, probe and analyzer scripts | 36 tests including end-to-end over real HTTP against the real app; negative cases fail with the right check; repeated-header regression tests (TE-030) |
-| `actionlint` 1.7.12 with shellcheck | Clean (one warning found and fixed) |
-| `python scripts/verify_phase0.py` (user's Windows environment) | 20 passed, 0 failed, 1 warning: expected uncommitted working-tree changes while the nine updated paths are being reviewed |
+| Check | Who | Result |
+|---|---|---|
+| `python scripts/dev.py check` on Windows (before the nine-file commit) | you | Exit 0; ruff, format, mypy (29 files), TypeScript, ESLint, Prettier, build clean; **145 backend passed, 1 skipped** (the gunicorn runtime test, skipped where gunicorn is not installed); **32 frontend passed** (TE-031) |
+| `python scripts/verify_phase0.py` on Windows | you | 20 passed, 0 failed, 1 warning (uncommitted changes at that time) |
+| Nine-file correction committed and pushed; CI | you | CI green (TE-033) |
+| Live smoke test of the corrected script before the frontend existed | you | 9 API/CORS passed; 4 frontend failed because the Worker did not exist yet (TE-032) |
+| Manual Deploy workflow: approval, Render deployment, API and CORS checks | you | Approval granted; Render succeeded; commit `615e080e...` reported; **9 checks passed** (TE-034) |
+| Cloudflare deployment (Wrangler 4.171.0) | you | **Succeeded**: 3 assets uploaded, Worker `codeatlas` published (TE-035) |
+| **Integrated smoke test after both deployments** | you | **FAILED: 9 passed, 4 failed; exit code 1** (TE-036). History; not rewritten |
+| Manual diagnosis A to F | you | Site serves correctly to `curl`, a browser identity and a browser; `Python-urllib` identity gets 403 `error code: 1010` (TE-037) |
+| **User-Agent correction: `python scripts/dev.py check` (Python 3.12)** | builder | Exit 0: **174 backend passed**, **32 frontend passed**; ruff, format, mypy (29 files), TypeScript, ESLint, Prettier, build clean (TE-038) |
+| Backend on Python 3.13.18; with gunicorn unimportable (the Windows condition) | builder | 174 passed; **173 passed, 1 skipped** |
+| Targeted regression tests (`test_deploy_scripts.py`) | builder | 64 passed (36 before): includes a Cloudflare error-1010 emulator; the default identity passes all 13 checks and `Python-urllib/3.13` reproduces 9 passed, 4 failed |
+| Mutation check (identity injection removed) | builder | 9 of the 64 fail; restored, 64 pass |
+| `actionlint` with shellcheck; `npm audit`; `verify_phase0.py` | builder | Clean; 0 vulnerabilities; 20 passed, 0 failed, 0 warnings (TE-038, TE-039) |
+| Earlier sandbox evidence (guard tests with mutation checks, real gunicorn runs, Wrangler local runtime, script end-to-end tests) | builder | As recorded in TE-021 to TE-030 |
 
-**Still pending:** the updated working tree has not yet been committed/pushed and its CI run is pending; the manual GitHub Actions deployment workflow and its `production` approval gate have not been executed; the Cloudflare frontend has not been deployed; the corrected full live smoke test (13 checks) and real-browser inspection remain pending; rollback has not been rehearsed; the proxy-chain procedure still requires a real deployment and two networks. The live Render API and its API/CORS checks have been verified. `render.yaml` was not independently validated by Render beyond the successful live API deployment. Cloudflare Free-plan hard-stop behaviour and dashboard rollback behaviour remain unverified.
+**Not run, and why:** the corrected script against the live site (the builder's sandbox has no route to `workers.dev` or `onrender.com`; an independent fetch of the site through the builder's web tool returned the application's HTML but does not exercise the new identity); a Windows run of the new tests; the GitHub Actions run of the corrected workflow; rollback rehearsal; browser confirmation of the demo-tier notice and Build line; the proxy-chain procedure. Cloudflare Free-plan hard-stop behaviour and dashboard rollbacks remain unverified. The exact Cloudflare rule behind error 1010 was not inspected and no Cloudflare setting was changed.
 
 ## 5. User verification instructions
 
-The user has completed the local checks, Docker verification, Render API deployment, Cloudflare token setup, and GitHub `production` environment configuration. Remaining steps, in order:
-1. Finish reviewing and updating the documentation in the local working tree.
-2. Commit and push the reviewed changes; confirm GitHub Actions CI passes for the pushed commit.
-3. Open GitHub Actions → Deploy, run the manual workflow on `main`, and approve the `production` environment when GitHub requests approval. Do not run a separate manual Cloudflare deployment; the workflow deploys both services in the intended order.
-4. Confirm the workflow reports success, including the API commit check and integrated smoke test. The expected full live smoke test has 13 checks.
-5. Inspect the deployed frontend in a browser: demo-tier notice, Build commit, and wake-up notice. Confirm Render Auto-Deploy remains off, Cloudflare Git integration remains disconnected, and no payment method or paid upgrade is requested. Stop if a card or upgrade is required.
+Completed by you (reported): local checks, Docker verification, Render deployment, Cloudflare token, the `production` environment, commit and push of the nine-file correction, CI, the approved Deploy workflow. Remaining steps, in order (full detail in `PHASE_2_VERIFICATION.md` section E):
+1. Apply the User-Agent correction to your working tree, repeat `python scripts/dev.py check` (expect 173 passed and 1 skipped on Windows, 32 frontend), commit and push.
+2. Check that Cloudflare accepts the new identity: `curl.exe -i -A "cae-smoke-test/1.0 (+https://github.com/iahamedalii/codebase-archaeology-engine)" https://codeatlas.ahamedali.workers.dev/` must answer HTTP 200 with the application's HTML.
+3. Run `python scripts/smoke_test.py --api-origin https://cae-api-ec8f.onrender.com --web-origin https://codeatlas.ahamedali.workers.dev` and expect **13 passed, 0 failed**. Paste the output.
+4. Optionally run **Actions, Deploy** again on the new commit (it ends with the same smoke test).
+5. Inspect the site in a browser: demo-tier notice, Build commit, wake-up message. Confirm Render Auto-Deploy is Off, no Cloudflare Git integration, no payment method or paid upgrade requested.
 
-Common errors and fixes: `DEPLOYMENT.md` section 11.
+Common errors and fixes: `DEPLOYMENT.md` section 11 (including the error-1010 row).
 
 ## 6. Risks and limitations (details in KNOWN_ISSUES KI-07 to KI-15)
 
-- The Render API is verified against the live provider. The Cloudflare frontend deployment and end-to-end workflow are still pending (KI-07); possible first-run issues include dashboard label differences or a token permission problem. Any request for a card or paid upgrade means stop.
+- Both deployments ran through the approved workflow (KI-07, partly resolved). The integrated smoke test does not yet pass: the 4 frontend failures are the client-identity defect KI-16, corrected but not yet verified live. If Cloudflare also rejects the new identity string, `--user-agent` is the documented fallback; no Cloudflare security setting should be weakened to pass the check. Any request for a card or paid upgrade means stop.
 - The free API sleeps, restarts and is not for real users (KI-13); the hosting gate is before Phase 5 and before external-user features.
 - The proxy chain is not established (KI-09); client IPs must not be used for anything until it is. No code does.
 - No Content-Security-Policy yet (KI-08).
@@ -107,19 +118,20 @@ Common errors and fixes: `DEPLOYMENT.md` section 11.
 
 Updated: README, `.env.example` files, ADR-0010 to ADR-0012, `DEPLOYMENT.md`, `PHASE_2_VERIFICATION.md`, provider checklist, module map, decision log (D-029 to D-038; D-015 marked superseded in part), amendments (AM-10), issues register, known issues, traceability, roadmap tracker, test evidence, and Document 09.
 
-Current checkpoint (2026-12-07): Phase 2 is implemented. Render API deployment and live API/CORS verification are complete. GitHub `production` environment and deployment secrets/variables are configured. The local nine-file update remains uncommitted; push and CI for this update, manual deployment workflow execution, Cloudflare frontend deployment, full live smoke test, browser inspection, and explicit user approval remain pending. The proxy-chain procedure is still required before Phase 5; the hosting gate remains before Phase 5.
+Current checkpoint (2026-12-07): Phase 2 is implemented and deployed (Render API commit `615e080e...`, Cloudflare Worker `codeatlas`). The nine-file correction is committed, pushed and CI-green. The integrated smoke test passed 9 of 13 checks; the 4 frontend failures (Cloudflare error 1010 on the Python client's identity) are KI-16. The User-Agent correction (D-039, 28 tests) exists in the working tree, is verified in the sandbox only, and is not committed. Pending: the live 13-check pass, browser confirmation, rollback rehearsal, your approval; the proxy-chain procedure and the hosting gate before Phase 5. Phase 3 is unauthorized.
 
 ## 8. Suggested commit messages (you manage Git)
 1. `Add exact-origin CORS, trusted-proxy setting and build commit to the API`
 2. `Add Cloudflare Workers Static Assets config and hosting notice to the frontend`
 3. `Add manual approved deploy workflow, Render blueprint, smoke test and proxy probes`
 4. `Document Phase 2 hosting decisions, runbook and verification`
+5. (for the User-Agent correction) `Send an identifying User-Agent from the smoke test; reconcile Phase 2 deployment records`
 
 `.env`, `.wrangler/`, `.dev.vars`, `probe-*.json` and `render-logs*` are git-ignored and excluded from snapshots, so they cannot be committed by accident (the last two contain client IP addresses).
 
 ## 9. Approval request
 
-Phase 2 is not yet submitted for approval. First complete the remaining deployment steps in section 5, confirm the full live smoke test and browser inspection, and review the resulting evidence. Then explicitly approve Phase 2 or identify required changes. Phase 3 (Authentication and account boundary) will not start until you approve Phase 2.
+Phase 2 is not yet submitted for approval. The corrected integrated smoke test must first pass all 13 checks against the live site, and you need to confirm the browser inspection and the settings listed in section 5. Then explicitly approve Phase 2 or identify required changes. Phase 3 (Authentication and account boundary) will not start until you approve Phase 2.
 
 ## 10. Post-delivery correction (2026-12-06): control-socket error in the container
 
@@ -144,3 +156,19 @@ Phase 2 is not yet submitted for approval. First complete the remaining deployme
 **Verification (TE-030).** 16 new regression tests: the helper, real `urllib` responses for 200, 404, 403 and 500 in both header orders, a full smoke run against the real app behind a layer that adds its own `Vary: Accept-Encoding` line, error responses, and guards that single headers are unchanged and that a `Vary` without `Origin` still fails. Against the old code 14 of them fail (including your exact scenario); with the fix all pass. Claude's sandbox verification recorded 146 backend and 32 frontend tests passing on Python 3.12; the backend also passed on 3.13. The user's Windows run recorded 145 backend tests passed, one Gunicorn runtime test skipped because Gunicorn is not installed in that environment, and 32 frontend tests passed; all other checks and the production build passed.
 
 **Live verification on 2026-12-07.** Against `https://cae-api-ec8f.onrender.com`, the corrected smoke-test script passed all nine API/CORS checks, including `Vary: Origin, Accept-Encoding`, allowed and rejected preflights, and the expected health/readiness/error responses. Its four frontend checks failed because `https://codeatlas.ahamedali.workers.dev` had not yet been deployed; direct requests to that hostname returned the provider's not-found response. This is an expected pre-deployment state, not evidence of a frontend application defect. The Cloudflare token and GitHub environment configuration are now in place, but the manual deployment workflow has not been run. **Still pending:** push and CI for the current changes, run and approve the manual deployment workflow, deploy the frontend, rerun all 13 live smoke checks, and inspect the deployed site in a browser. Phase 2 remains open and Phase 3 remains unauthorized.
+
+## 12. First deployment and the User-Agent finding (2026-12-07)
+
+**What happened (your reports; TE-033 to TE-037).** After the nine-file correction was committed and pushed (CI green), the manual Deploy workflow was started on `main`, paused at the `production` environment, and was approved. Render deployed commit `615e080e045a5a8007487fd60cc72d15fadadba7` and Cloudflare published Worker `codeatlas`. The integrated smoke test then passed all 9 API and CORS checks (including `cors_varies_on_origin`, confirming KI-15 live) and **failed all 4 frontend checks** with `HTTP 403` and `x-frame-options=SAMEORIGIN`: **9 passed, 4 failed, exit code 1**. Deployment succeeded; post-deployment verification did not.
+
+**Diagnosis (TE-037).** `curl.exe` with its default identity got HTTP 200 with the application's HTML and headers; the JavaScript asset returned 200; a browser-like identity got 200; `Python-urllib/3.13` got **403 `error code: 1010`** with the edge's own headers; a browser loads the site and shows `CAE API - Alive`. A local rerun of the script reproduced the 9/4 result. This is the cause, and it is **not** the cause of the earlier identical-looking failure (TE-032), which happened because the Worker did not exist yet; both are kept as history.
+
+**Root cause.** A defect in the builder's script, not in the application or Cloudflare's configuration. `http_fetch()` used urllib's default `Python-urllib/x` identity, which Cloudflare answers with its client-signature block page. The API (Render) accepted that identity, which is why only the frontend checks failed. My local tests could not have caught it because no local server rejects clients by signature.
+
+**Correction (D-039, KI-16).** Every request now carries an explicit, identifying `User-Agent`: `cae-smoke-test/1.0 (+https://github.com/iahamedalii/codebase-archaeology-engine)`, overridable with `--user-agent` (validated: 1 to 200 characters, no control characters). It is applied in `run_checks` (so any transport receives it) and as `http_fetch`'s default. Failing frontend checks now name Cloudflare error 1010 in their detail line; outcomes are unchanged. Not changed: every assertion, the repeated-header handling, `HTTPError` handling, CORS, security-header, deep-link and bundle/API-origin checks, the workflow, `render.yaml`, `wrangler.jsonc`, the application and every Cloudflare setting.
+
+**Why this choice and why it is safe.** The evidence points at one rejected signature, since `curl`'s default identity is accepted, so the smallest correct change is to stop announcing that signature. An honest identity tells the site owner what the client is and avoids impersonating a browser, which would be misleading and an evasion of a bot rule. No protection is weakened and no site setting is touched. The check still fails when the page, headers, deep link or bundle are wrong (tested). The limit: I cannot prove Cloudflare accepts this exact string, so the first step is the `curl.exe -A` check in `PHASE_2_VERIFICATION.md` E, with `--user-agent` as the fallback.
+
+**Verification and limits.** Sandbox only (TE-038): 64 targeted tests (28 new, including an emulator of the observed block page where the default identity passes 13 of 13 and the old identity reproduces 9 passed, 4 failed), a mutation check, 174 backend and 32 frontend tests, Python 3.13, `actionlint`, `npm audit`, `verify_phase0.py`. Not run: the live 13-check pass, a Windows run, the corrected workflow.
+
+**Snapshot caveat (TE-039).** The handoff ZIP was flat (no directories, no `.git`, two `.env.example` files absent); the tree was reconstructed from its embedded manifest and verified. Future handoffs should use `python scripts/snapshot.py make`, which preserves paths.
