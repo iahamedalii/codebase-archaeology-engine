@@ -4,15 +4,18 @@
 # * Render's own auto-deploy is off (render.yaml) and Cloudflare's Git integration stays
 #   disconnected, so nothing else can deploy a second time.
 # * Order: validate the commit -> run the full CI on that exact commit -> WAIT for approval of the
-#   `production` environment -> deploy the API -> prove the API runs that commit -> deploy the
+#   `production` environment -> migrate the database -> deploy the API -> prove the API runs that commit -> deploy the
 #   frontend -> smoke-test both together.
 # * Roll back by running this workflow again with an earlier commit of main (see
-#   docs/setup/DEPLOYMENT.md section 10).
+#   docs/setup/DEPLOYMENT.md section 10). Rolling back never downgrades the database, so every
+#   migration must stay compatible with the previous release (ADR-0013).
 #
 # Secrets and variables live on the `production` GitHub Environment, never in the repository:
-#   secrets:   RENDER_DEPLOY_HOOK_URL, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+#   secrets:   RENDER_DEPLOY_HOOK_URL, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID,
+#              MIGRATION_DATABASE_URL
 #   variables: API_ORIGIN (https://<service>.onrender.com), WEB_ORIGIN (the workers.dev URL),
-#              HOSTING_TIER ("demo" while on the free plan)
+#              HOSTING_TIER ("demo" while on the free plan), SUPABASE_URL,
+#              SUPABASE_PUBLISHABLE_KEY (public by design; never the secret key)
 name: Deploy
 
 on:
@@ -88,6 +91,8 @@ jobs:
       API_ORIGIN: ${{ vars.API_ORIGIN }}
       WEB_ORIGIN: ${{ vars.WEB_ORIGIN }}
       HOSTING_TIER: ${{ vars.HOSTING_TIER }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
       WRANGLER_SEND_METRICS: "false"
     steps:
       - name: Check the production environment is configured
@@ -95,20 +100,28 @@ jobs:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MIGRATION_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
         run: |
           missing=""
-          for name in API_ORIGIN WEB_ORIGIN HOSTING_TIER; do
+          for name in API_ORIGIN WEB_ORIGIN HOSTING_TIER SUPABASE_URL SUPABASE_PUBLISHABLE_KEY; do
             [ -n "${!name}" ] || missing="$missing variable:$name"
           done
           [ -n "$HOOK" ] || missing="$missing secret:RENDER_DEPLOY_HOOK_URL"
           [ -n "$CF_TOKEN" ] || missing="$missing secret:CLOUDFLARE_API_TOKEN"
           [ -n "$CF_ACCOUNT" ] || missing="$missing secret:CLOUDFLARE_ACCOUNT_ID"
+          [ -n "$MIGRATION_URL" ] || missing="$missing secret:MIGRATION_DATABASE_URL"
           if [ -n "$missing" ]; then
             echo "::error::The production environment is missing:$missing"
             exit 1
           fi
           case "$API_ORIGIN" in https://*) ;; *) echo "::error::API_ORIGIN must be an https origin."; exit 1 ;; esac
           case "$WEB_ORIGIN" in https://*) ;; *) echo "::error::WEB_ORIGIN must be an https origin."; exit 1 ;; esac
+          case "$SUPABASE_URL" in https://*) ;; *) echo "::error::SUPABASE_URL must be an https URL."; exit 1 ;; esac
+          # This value is compiled into the public bundle: a secret key here would be published.
+          case "$SUPABASE_PUBLISHABLE_KEY" in
+            sb_publishable_*) ;;
+            *) echo "::error::SUPABASE_PUBLISHABLE_KEY must be the publishable key (sb_publishable_...)."; exit 1 ;;
+          esac
 
       - uses: actions/checkout@v7
         with:
@@ -119,6 +132,20 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Apply database migrations (before the new code starts)
+        working-directory: backend
+        env:
+          CAE_MIGRATION_DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL }}
+        run: |
+          python -m pip install --quiet -r requirements.txt
+          python -m alembic upgrade head
 
       - name: Deploy the API (Render deploy hook, pinned to this commit)
         env:
@@ -141,6 +168,8 @@ jobs:
         env:
           VITE_API_BASE_URL: ${{ vars.API_ORIGIN }}/api/v1
           VITE_HOSTING_TIER: ${{ vars.HOSTING_TIER }}
+          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
         run: |
           npm ci
           npm run build

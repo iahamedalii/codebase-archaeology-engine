@@ -1,14 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { ApiError, getHealth, getReadiness } from "../../lib/api";
+import { getHealth, getReadiness } from "../../lib/api";
+import { ErrorLine } from "./ErrorLine";
 import { useAfterDelay } from "./useAfterDelay";
-
-/**
- * A sleeping free-tier API takes about a minute to wake (ADR-0010), so these requests wait far
- * longer than the client's 10 s default, and the page explains the wait after a few seconds.
- */
-export const WAKE_UP_TIMEOUT_MS = 90_000;
-export const SLOW_NOTICE_AFTER_MS = 4_000;
+import { SLOW_NOTICE_AFTER_MS, WAKE_UP_TIMEOUT_MS } from "./wakeUp";
 
 function SlowNotice() {
   return (
@@ -21,21 +16,6 @@ function SlowNotice() {
 
 function shortCommit(commit: string | null): string {
   return commit === null ? "unknown (local run)" : commit.slice(0, 7);
-}
-
-function ErrorLine({ error }: { error: unknown }) {
-  const apiError = error instanceof ApiError ? error : null;
-  return (
-    <p role="alert" className="text-secondary text-status-error">
-      {apiError?.message ?? "Something went wrong."}
-      {apiError?.correlationId != null && (
-        <>
-          {" "}
-          Reference: <span className="font-mono">{apiError.correlationId}</span>
-        </>
-      )}
-    </p>
-  );
 }
 
 export function StatusPage() {
@@ -56,7 +36,7 @@ export function StatusPage() {
         <h1 className="text-title font-semibold">System status</h1>
         <p className="text-secondary text-ink-secondary">
           Read live from the API. <em>Health</em> says the process is running. <em>Readiness</em>{" "}
-          says its dependencies are usable; none are connected yet, so it has nothing to check.
+          says what it depends on is usable: the sign-in signing keys and the database.
         </p>
       </header>
 

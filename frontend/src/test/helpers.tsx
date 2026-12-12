@@ -4,6 +4,9 @@ import { RouterProvider, createMemoryRouter } from "react-router-dom";
 
 import { createQueryClient } from "../app/queryClient";
 import { routes } from "../app/routes";
+import { AuthProvider } from "../features/auth/AuthProvider";
+import type { AuthGateway } from "../lib/auth/gateway";
+import { TestAuthGateway } from "./authGateway";
 
 export function jsonResponse(
   body: unknown,
@@ -33,11 +36,14 @@ export function stubApi(handlers: Record<string, () => Response | Promise<Respon
   );
 }
 
-export function renderApp(initialPath = "/") {
+/** Pass null for a build without sign-in configured. */
+export function renderApp(initialPath = "/", auth: AuthGateway | null = new TestAuthGateway()) {
   const router = createMemoryRouter(routes, { initialEntries: [initialPath] });
   return render(
     <QueryClientProvider client={createQueryClient({ retry: false })}>
-      <RouterProvider router={router} />
+      <AuthProvider gateway={auth}>
+        <RouterProvider router={router} />
+      </AuthProvider>
     </QueryClientProvider>,
   );
 }

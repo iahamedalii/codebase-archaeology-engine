@@ -1,11 +1,13 @@
 import { NavLink, Outlet } from "react-router-dom";
 
+import { useAuth } from "../features/auth/useAuth";
 import { HostingNotice } from "../features/system/HostingNotice";
 
 const linkClass = ({ isActive }: { isActive: boolean }): string =>
   `text-secondary underline-offset-4 ${isActive ? "font-semibold underline" : "text-ink-secondary hover:underline"}`;
 
 export function Shell() {
+  const { status } = useAuth();
   return (
     <>
       <a
@@ -24,6 +26,16 @@ export function Shell() {
             <NavLink to="/status" className={linkClass}>
               System status
             </NavLink>
+            {status === "signed_in" && (
+              <NavLink to="/account" className={linkClass}>
+                Account
+              </NavLink>
+            )}
+            {status === "signed_out" && (
+              <NavLink to="/signin" className={linkClass}>
+                Sign in
+              </NavLink>
+            )}
           </nav>
         </div>
       </header>

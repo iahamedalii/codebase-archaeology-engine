@@ -5,3 +5,9 @@ pydantic>=2.14.4,<3
 pydantic-settings>=2.16.3,<3
 # gunicorn does not run on Windows; it is used only inside the Linux container.
 gunicorn>=27.0.1,<28 ; sys_platform != 'win32'
+# Phase 3: authentication and the minimal database baseline (ADR-0013). Verified 2026-12-11.
+sqlalchemy>=2.1.9,<2.2
+alembic>=1.20.1,<1.21
+psycopg[binary]>=3.3.9,<3.4
+# [crypto] provides the asymmetric algorithms (ES256, RS256, EdDSA) Supabase signs with.
+pyjwt[crypto]>=2.15.1,<3

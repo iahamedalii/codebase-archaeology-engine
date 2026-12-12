@@ -15,6 +15,9 @@ RUN pip install -r requirements.txt
 
 COPY backend/gunicorn.conf.py ./gunicorn.conf.py
 COPY backend/app ./app
+# For `docker compose run api python -m alembic upgrade head`; never run automatically.
+COPY backend/alembic.ini ./
+COPY backend/migrations ./migrations
 
 # Run as an unprivileged user.
 RUN useradd --system --no-create-home --shell /usr/sbin/nologin cae

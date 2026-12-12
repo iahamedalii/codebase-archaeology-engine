@@ -1,15 +1,15 @@
 # Roadmap tracker
 
-Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-07 (Phase 1 approved; Phase 2 implemented and deployed, final verification open).
+Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-11 (Phase 2 approved; Phase 3 implemented, not yet verified).
 
-**Current phase: 2 - IMPLEMENTED and DEPLOYED; final verification open; not approved. Phase 3 is unauthorized.** Phase 0 was approved 2026-12-01 (D-025) and Phase 1 on 2026-12-04 after your own verification (D-035). Phase 2's deployment succeeded on 2026-12-07 but the integrated smoke test passed 9 of 13 checks (KI-16); the correction awaits live verification. Details in the Phase 2 section below and `phase-reports/PHASE_2_REPORT.md`.
+**Current phase: 3 - IMPLEMENTED; user verification pending; not approved. Phase 4 is unauthorized.** Phase 0 was approved 2026-12-01 (D-025), Phase 1 on 2026-12-04 (D-035) and Phase 2 on 2026-12-10 (D-041).
 
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Repository and decision baseline | APPROVED (2026-12-01) |
 | 1 | Local skeleton and reproducibility | APPROVED (2026-12-04, D-035) |
-| 2 | Early deployment and CI/CD groundwork | IMPLEMENTED and DEPLOYED; final verification open (KI-16); not approved |
-| 3 | Authentication and account boundary | NOT STARTED |
+| 2 | Early deployment and CI/CD groundwork | APPROVED (2026-12-10, D-041) |
+| 3 | Authentication and account boundary | IMPLEMENTED; verification pending |
 | 4 | PostgreSQL data foundations | NOT STARTED |
 | 5 | Background jobs and worker lifecycle | NOT STARTED |
 | 6 | Repository acquisition | NOT STARTED |
@@ -86,7 +86,7 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 **Approved decisions to honor:** D-029 (no paid service or usage-based billing without explicit approval; supersedes the cost posture of D-015), D-030 to D-034, D-035 (project purpose and standards); deploy frontend and API only; no auth, database, queue, graph, AI or analysis.
 **Needs from the user:** free Cloudflare and Render accounts (no card), the GitHub `production` environment and three secrets (guided in `setup/DEPLOYMENT.md`). **Watch:** SI-13, SI-16.
 
-**Status (2026-12-07): IMPLEMENTED and DEPLOYED (Render API, Cloudflare Worker); final verification open.** Plan and decisions approved 2026-12-05 (D-029 to D-034, ADR-0010 to ADR-0012). The approved Deploy workflow ran on 2026-12-07 and both deployments succeeded, but its integrated smoke test passed only 9 of 13 checks: the four frontend checks failed because Cloudflare rejected the script's default client identity (TE-036, KI-16). The correction exists in the working tree, verified in the sandbox only (TE-038); it must pass all 13 checks live before Phase 2 can be submitted. **Not approved; Phase 3 unauthorized.** Task rows:
+**Status: APPROVED 2026-12-10 (D-041).** The live smoke test passed 13/13 on `80f59b6` (TE-040); the rows below that read "pending" are the history as of 2026-12-07 and are closed by TE-040, except the rollback rehearsal. History: Plan and decisions approved 2026-12-05 (D-029 to D-034, ADR-0010 to ADR-0012). The approved Deploy workflow ran on 2026-12-07 and both deployments succeeded, but its integrated smoke test passed only 9 of 13 checks: the four frontend checks failed because Cloudflare rejected the script's default client identity (TE-036, KI-16). The correction exists in the working tree, verified in the sandbox only (TE-038); it must pass all 13 checks live before Phase 2 can be submitted. Task rows:
 
 | Task | Status | Evidence / note |
 |---|---|---|
@@ -110,7 +110,18 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 **Scope:** Supabase Auth (Google + GitHub login), API token validation, local account mapping, `/users/me`, authorization helpers, login/logout UI.
 **Gate:** login/logout, expired/invalid token handling, cross-user tests, protected routes; GitHub login not presented as private-repo authorization.
 **Approved decisions to honor:** D-012/ADR-0005 sign-in required before any analysis feature; D-021 no anonymous analysis or preview; consider sign-up abuse protection; settle whether account deletion also deletes the Supabase identity (ADR-0006).
-**Needs from the user:** Supabase project and OAuth provider setup (guided). **Decision:** P-007 (SI-04).
+**Needs from the user:** Supabase project and OAuth provider setup (`setup/PHASE_3_SETUP.md`). **Decision:** P-007 approved (D-042).
+
+| Task | Status | Evidence / note |
+|---|---|---|
+| Token verification (JWKS, asymmetric only) and `/api/v1/users/me` | IMPLEMENTED | ADR-0013; tests NOT RUN (TE-042) |
+| SQLAlchemy, Alembic `0001`, `app.users`, runtime role script | IMPLEMENTED | migrations NOT RUN |
+| Ownership rule, suspension | IMPLEMENTED | NOT RUN |
+| Sign-in, callback, account page, protected route, sign-out | IMPLEMENTED | builds and type-checks; browser NOT RUN |
+| CSP and secret-key build guard | IMPLEMENTED | build output inspected; browser NOT RUN |
+| Deploy/CI changes (migration step, PostgreSQL job), smoke test 13 -> 16 checks | IMPLEMENTED | GitHub Actions NOT RUN |
+| Provider setup and live verification | **PENDING (yours)** | `setup/PHASE_3_VERIFICATION.md` |
+| Sign-up abuse protection | Considered | OAuth only, email provider off; further limits with Phase 5 |
 
 ## Phase 4 - PostgreSQL data foundations
 **Scope:** SQLAlchemy models, Alembic, account/source/analysis/job skeleton, quota and dispatch intent, constraints/indexes, test DB.

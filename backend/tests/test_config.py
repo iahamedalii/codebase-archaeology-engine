@@ -14,6 +14,9 @@ def test_defaults_are_safe() -> None:
 
 def test_environment_variables_override_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CAE_ENV", "production")
+    # Production also requires identity and database settings (ADR-0013).
+    monkeypatch.setenv("CAE_SUPABASE_URL", "https://project.supabase.co")
+    monkeypatch.setenv("CAE_DATABASE_URL", "postgresql://u:p@db.example.test:5432/app")
     monkeypatch.setenv("CAE_LOG_LEVEL", "WARNING")
     monkeypatch.setenv("CAE_MAX_REQUEST_BYTES", "2048")
     s = Settings(_env_file=None)

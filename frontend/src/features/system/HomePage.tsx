@@ -10,8 +10,8 @@ export function HomePage() {
         stated limitations.
       </p>
       <p className="max-w-prose text-secondary text-ink-secondary">
-        This build is an early skeleton. Repository analysis is not available yet; only the
-        application shell and the API status page exist.
+        This build is early. Repository analysis is not available yet; sign-in, your account page
+        and the API status page are what exists so far.
       </p>
       <p>
         <Link to="/status" className="text-accent underline underline-offset-2">

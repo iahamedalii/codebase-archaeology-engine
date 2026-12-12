@@ -2,11 +2,15 @@
 
 from flask import current_app
 
+from app.application.accounts import AccountService
+from app.auth import TokenVerifier
 from app.config import Settings
 from app.observability.readiness import ReadinessRegistry
 
 SETTINGS_KEY = "cae.settings"
 READINESS_KEY = "cae.readiness"
+VERIFIER_KEY = "cae.token_verifier"
+ACCOUNTS_KEY = "cae.accounts"
 
 
 def get_settings() -> Settings:
@@ -17,3 +21,15 @@ def get_settings() -> Settings:
 def get_readiness() -> ReadinessRegistry:
     registry: ReadinessRegistry = current_app.extensions[READINESS_KEY]
     return registry
+
+
+def get_token_verifier() -> TokenVerifier | None:
+    """None when this process has no identity provider configured."""
+    verifier: TokenVerifier | None = current_app.extensions[VERIFIER_KEY]
+    return verifier
+
+
+def get_accounts() -> AccountService | None:
+    """None when this process has no database configured."""
+    accounts: AccountService | None = current_app.extensions[ACCOUNTS_KEY]
+    return accounts

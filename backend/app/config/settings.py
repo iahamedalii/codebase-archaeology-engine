@@ -7,8 +7,9 @@ git-ignored ``.env`` file at the repository root). Nothing else reads ``os.envir
 import re
 from pathlib import Path
 from typing import Annotated, Literal, Self
+from urllib.parse import parse_qs, urlsplit, urlunsplit
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # backend/app/config/settings.py -> parents: config, app, backend, <repository root>
@@ -20,6 +21,13 @@ _ORIGIN = re.compile(r"^https?://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::\d
 _COMMIT = re.compile(r"^[0-9a-f]{7,64}$")
 # Upper bound on how many proxies may sit in front of the API (see ADR-0011).
 MAX_TRUSTED_PROXIES = 5
+# The SQLAlchemy driver this project uses (psycopg 3). Dashboards hand out "postgresql://" URLs.
+_DB_DRIVER = "postgresql+psycopg"
+_DB_SCHEMES = ("postgres", "postgresql", _DB_DRIVER)
+# Hosts reached without leaving the machine (or the local Compose network).
+_LOCAL_DB_HOSTS = ("localhost", "127.0.0.1", "::1", "db")
+# sslmode values that actually encrypt. "prefer", "allow" and "disable" can send data in clear text.
+_ENCRYPTED_SSLMODES = ("require", "verify-ca", "verify-full")
 
 
 class Settings(BaseSettings):
@@ -31,6 +39,8 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         frozen=True,
+        # A rejected value may be a database URL with its password: never echo input in errors.
+        hide_input_in_errors=True,
     )
 
     env: Literal["development", "test", "production"] = "development"
@@ -56,6 +66,20 @@ class Settings(BaseSettings):
 
     # The Git commit this build was made from, so a deployment can prove what it is running.
     build_commit: str | None = None
+
+    # --- Phase 3: identity and account data (ADR-0013) -------------------------------------------
+
+    # The Supabase project URL, e.g. https://abcdefgh.supabase.co. Public (the browser uses it too).
+    # The API reads the project's public signing keys from it; no Supabase secret is ever needed.
+    supabase_url: str | None = None
+
+    # PostgreSQL connection of the running API (secret). On Render + Supabase this must be the
+    # *session pooler* string: the direct database host is IPv6-only on the free plan.
+    database_url: SecretStr | None = None
+
+    # Connection used only by `alembic upgrade` (it may change the schema). Falls back to
+    # database_url. In deployments it is a different, more privileged role than the API's.
+    migration_database_url: SecretStr | None = None
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -84,6 +108,29 @@ class Settings(BaseSettings):
             raise ValueError("build_commit must be a hexadecimal Git commit hash (7 to 64 chars)")
         return value.strip().lower()
 
+    @field_validator("supabase_url", mode="before")
+    @classmethod
+    def _check_supabase_url(cls, value: object) -> object:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        cleaned = str(value).strip().rstrip("/")
+        if not _ORIGIN.fullmatch(cleaned):
+            raise ValueError("supabase_url must be scheme://host[:port] with no path")
+        return cleaned
+
+    @field_validator("database_url", "migration_database_url", mode="before")
+    @classmethod
+    def _check_database_url(cls, value: object) -> object:
+        if isinstance(value, SecretStr):
+            value = value.get_secret_value()
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        parts = urlsplit(str(value).strip())
+        if parts.scheme not in _DB_SCHEMES or not parts.hostname or len(parts.path) < 2:
+            # Deliberately no echo of the value: it contains the password.
+            raise ValueError("database URLs look like postgresql://user:password@host:5432/name")
+        return urlunsplit(parts._replace(scheme=_DB_DRIVER))
+
     @model_validator(mode="after")
     def _production_origins_use_https(self) -> Self:
         if self.env == "production":
@@ -92,9 +139,57 @@ class Settings(BaseSettings):
                 raise ValueError(f"production CORS origins must use https: {insecure}")
         return self
 
+    @model_validator(mode="after")
+    def _production_requirements(self) -> Self:
+        if self.env != "production":
+            return self
+        if self.supabase_url is not None and not self.supabase_url.startswith("https://"):
+            raise ValueError("production supabase_url must use https")
+        # Fail at start-up, not on the first sign-in: a host such as Render then keeps the previous
+        # working deployment running instead of replacing it with a broken one.
+        missing = [
+            f"CAE_{name.upper()}"
+            for name in ("supabase_url", "database_url")
+            if getattr(self, name) is None
+        ]
+        if missing:
+            raise ValueError(f"production requires {', '.join(missing)}")
+        for secret in (self.database_url, self.migration_database_url):
+            if secret is None:
+                continue
+            mode = _sslmode(secret.get_secret_value())
+            if mode is not None and mode not in _ENCRYPTED_SSLMODES:
+                raise ValueError(f"production database URLs need sslmode in {_ENCRYPTED_SSLMODES}")
+        return self
+
+    @property
+    def runtime_database_url(self) -> str | None:
+        """The API's connection string, with TLS demanded for any remote host."""
+        return None if self.database_url is None else _demand_tls(self.database_url)
+
+    @property
+    def schema_database_url(self) -> str | None:
+        """The connection string migrations use."""
+        secret = self.migration_database_url or self.database_url
+        return None if secret is None else _demand_tls(secret)
+
     @property
     def is_production(self) -> bool:
         return self.env == "production"
+
+
+def _sslmode(url: str) -> str | None:
+    return parse_qs(urlsplit(url).query).get("sslmode", [None])[-1]
+
+
+def _demand_tls(secret: SecretStr) -> str:
+    """libpq's default ("prefer") silently falls back to clear text; do not allow that remotely."""
+    url = secret.get_secret_value()
+    parts = urlsplit(url)
+    if parts.hostname in _LOCAL_DB_HOSTS or _sslmode(url) is not None:
+        return url
+    query = f"{parts.query}&sslmode=require" if parts.query else "sslmode=require"
+    return urlunsplit(parts._replace(query=query))
 
 
 def load_settings() -> Settings:

@@ -1,7 +1,7 @@
 [project]
 name = "cae-backend"
 version = "0.1.0"
-description = "GitHub Codebase Archaeology Engine - API (Phase 1 skeleton)"
+description = "GitHub Codebase Archaeology Engine - API"
 requires-python = ">=3.12,<3.14"
 # Runtime dependencies are declared in requirements.in and locked in requirements.txt (see backend/README.md).
 dynamic = []
@@ -9,7 +9,7 @@ dynamic = []
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["."]
+src = [".", "tests"]  # tests/ holds helper modules the tests import
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "C4", "SIM", "RUF"]
@@ -25,7 +25,7 @@ quote-style = "double"
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["app", "tests"]
+files = ["app", "tests", "migrations"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,6 +1,6 @@
-# Module map (Phase 2)
+# Module map (Phase 3)
 
-Only modules that exist are listed. Directories from Document 02 sections 3.2 and 4.2 (`application/`, `domain/`, `persistence/`, `integrations/`, `analysis/`, `workers/`, most `features/`) are created in the phase that needs them, not before.
+Only modules that exist are listed. Directories from Document 02 sections 3.2 and 4.2 (`domain/`, `integrations/`, `analysis/`, `workers/`, most `features/`) are created in the phase that needs them, not before.
 
 ## Backend (`backend/`)
 
@@ -11,11 +11,16 @@ Only modules that exist are listed. Directories from Document 02 sections 3.2 an
 | `app/version.py` | The one version string | nothing |
 | `app/config/` | `Settings` (pydantic-settings): typed, validated, immutable, `CAE_*` environment. The only code that reads the environment | nothing in `app`, no Flask |
 | `app/observability/` | JSON/console log formatters, correlation-ID ContextVar, readiness registry | nothing in `app` except `version`, no Flask |
-| `app/api/context.py` | Typed accessors for objects attached to the Flask app | `config`, `observability` |
+| `app/auth/` | Verifies Supabase access tokens: `tokens.py`, `jwks.py` (cached public keys), `identity.py` | nothing in `app`, no Flask |
+| `app/persistence/` | SQLAlchemy engine and sessions, models (schema `app`), account queries | nothing in `app`, no Flask |
+| `app/application/` | Use cases: account resolution, ownership rule, their errors | `auth`, `persistence`, `observability` |
+| `app/api/auth.py` | `@require_account`: bearer token to account | `api`, `application`, `auth` |
+| `migrations/`, `alembic.ini`, `sql/` | Schema migrations (release step) and the runtime database role | `config`, `persistence` |
+| `app/api/context.py` | Typed accessors for objects attached to the Flask app | `config`, `observability`, `auth`, `application` |
 | `app/api/errors.py` | Error envelope, `ApiError`, handlers for HTTP and unexpected errors | `observability` |
 | `app/api/middleware.py` | Correlation ID in/out, access log, `nosniff`; optional temporary forwarded-header diagnostics | `api.context`, `observability` |
 | `app/api/cors.py` | Exact-origin CORS and preflight (ADR-0011); a no-op when no origins are configured | `api.context`, `api.errors` |
-| `app/api/v1/` | Blueprint mounted at `/api/v1`; `health.py` has `/health` and `/ready` | `api`, `config`, `observability` |
+| `app/api/v1/` | Blueprint mounted at `/api/v1`; `health.py` has `/health` and `/ready`; `users.py` has `/users/me` | `api`, `config`, `observability` |
 | `openapi/openapi.json` | Hand-maintained API contract (health with `commit`, ready, error envelope, CORS note) | n/a |
 | `gunicorn.conf.py` | Container server settings: binds `$PORT`, worker count, maps `RENDER_GIT_COMMIT` to `CAE_BUILD_COMMIT` (the one place that reads platform variables), disables the unused control socket (D-038) | n/a (not part of `app`) |
 | `tests/` | pytest; `test_module_boundaries.py` enforces the "may import" column above | n/a |
@@ -35,6 +40,8 @@ The import rules are enforced by a test that reads source files; a violation fai
 |---|---|
 | `main.tsx` | Mounts React with the query client and router |
 | `app/` | `routes.tsx` (route table), `Shell.tsx` (header, nav, skip link, `<main>`), `queryClient.ts` |
+| `features/auth/` | `AuthProvider`/`useAuth`, `RequireAuth`, sign-in, callback and account pages |
+| `lib/auth/` | `AuthGateway` interface; `supabase.ts` is the only file that imports the provider library |
 | `features/system/` | Home, System status (with the "waking up" explanation and Build line), Not found, `HostingNotice` (demo-tier disclosure), `useAfterDelay` |
 | `lib/api/` | The only code that calls `fetch`: `client.ts` (timeout, envelope to `ApiError`), `operations.ts` (typed calls), `types.ts`, `errors.ts` |
 | `styles/index.css` | Design tokens (Tailwind v4 `@theme`) |

@@ -24,6 +24,7 @@ from werkzeug.serving import make_server
 
 from app import create_app
 from app.config import Settings
+from identity_provider import running_identity_provider
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -52,6 +53,8 @@ class _Site:
 
     def __init__(self) -> None:
         self.bundle_api = "http://elsewhere.invalid"
+        # The API origin the Content-Security-Policy allows; None means "same as the bundle".
+        self.csp_api: str | None = None
         self.seen_user_agents: list[str] = []
         # Like Cloudflare's "error code: 1010": reject clients whose User-Agent starts with this.
         self.reject_agent_prefix: str | None = None
@@ -92,6 +95,10 @@ def _static_web(site: _Site) -> Iterator[str]:
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
+            self.send_header(
+                "Content-Security-Policy",
+                f"default-src 'self'; connect-src 'self' {site.csp_api or site.bundle_api}",
+            )
             self.end_headers()
             self.wfile.write(body)
 
@@ -111,16 +118,22 @@ def _static_web(site: _Site) -> Iterator[str]:
 
 @contextmanager
 def _api(wrap: Callable[[Any], Any] | None = None, **settings: Any) -> Iterator[str]:
-    app = create_app(Settings(_env_file=None, env="test", log_format="json", **settings))
-    server = make_server("127.0.0.1", 0, wrap(app) if wrap else app, threaded=True)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        yield f"http://127.0.0.1:{server.server_port}"
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=5)
+    # With an identity provider configured, so /users/me answers as it does when deployed.
+    with running_identity_provider() as idp:
+        app = create_app(
+            Settings(
+                _env_file=None, env="test", log_format="json", supabase_url=idp.url, **settings
+            )
+        )
+        server = make_server("127.0.0.1", 0, wrap(app) if wrap else app, threaded=True)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
 
 
 @contextmanager
@@ -214,7 +227,9 @@ def test_smoke_test_stops_after_one_failure_when_the_api_is_unreachable() -> Non
 
 
 def test_smoke_test_reports_a_bundle_built_for_the_wrong_api() -> None:
-    with _deployment(bundle_matches_api=False) as (api, web):
+    site = _Site()
+    with _static_web(site) as web, _api(cors_allowed_origins=web) as api:
+        site.csp_api = api  # only the bundle is wrong
         report = smoke.run_checks(_options(api, web), sleep=_short_sleep)
     detail = {name: d for name, _, d in report.results}["web_bundle_points_at_the_api"]
     assert _failed(report) == {"web_bundle_points_at_the_api"}
@@ -646,7 +661,7 @@ def test_every_request_of_a_smoke_run_carries_the_default_user_agent() -> None:
             site.bundle_api = api
             report = smoke.run_checks(_options(api, web), sleep=_short_sleep)
     assert report.ok, report.results
-    assert len(api_seen) >= 7 and len(site.seen_user_agents) == 3  # health..preflights; web: 3 GETs
+    assert len(api_seen) >= 9 and len(site.seen_user_agents) == 3  # health..preflights; web: 3 GETs
     assert set(api_seen) | set(site.seen_user_agents) == {smoke.USER_AGENT}
 
 
@@ -684,11 +699,11 @@ def test_smoke_test_passes_against_an_edge_that_rejects_the_python_default_signa
         site.bundle_api = api
         report = smoke.run_checks(_options(api, web), sleep=_short_sleep)
     assert report.ok, report.results
-    assert len(report.results) == 13  # all of them: 3 API + 6 CORS + 4 frontend
+    assert len(report.results) == 16  # all of them: 5 API + 6 CORS + 5 frontend
     assert set(site.seen_user_agents) == {smoke.USER_AGENT}
 
 
-def test_the_old_python_identity_reproduces_the_observed_nine_pass_four_fail_result() -> None:
+def test_the_old_python_identity_fails_every_frontend_check_and_says_why() -> None:
     site = _Site()
     site.reject_agent_prefix = "Python-urllib"
     with _static_web(site) as web, _api(cors_allowed_origins=web) as api:
@@ -697,8 +712,9 @@ def test_the_old_python_identity_reproduces_the_observed_nine_pass_four_fail_res
             _options(api, web, user_agent="Python-urllib/3.13"), sleep=_short_sleep
         )
     passed = {name for name, ok, _ in report.results if ok}
-    assert len(passed) == 9
+    assert len(passed) == 11
     assert _failed(report) == {
+        "web_content_security_policy",
         "web_root",
         "web_deep_link_serves_the_app",
         "web_security_headers",
@@ -715,7 +731,7 @@ def test_a_failing_frontend_is_still_a_failure_with_the_new_identity() -> None:
     # The identity change must not make the checks lenient: a missing app is still reported.
     site = _Site()
     with _static_web(site) as web, _api(cors_allowed_origins=web) as api:
-        site.bundle_api = "https://some-other-api.example"
+        site.bundle_api, site.csp_api = "https://some-other-api.example", api
         report = smoke.run_checks(_options(api, web), sleep=_short_sleep)
     assert _failed(report) == {"web_bundle_points_at_the_api"}
 

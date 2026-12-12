@@ -14,6 +14,11 @@ from typing import Any
 from flask import Flask, Response, g, jsonify
 from werkzeug.exceptions import HTTPException
 
+from app.application.errors import (
+    AccountSuspendedError,
+    ResourceNotFoundError,
+    StoreUnavailableError,
+)
 from app.observability.context import correlation_id_var
 
 logger = logging.getLogger(__name__)
@@ -39,13 +44,19 @@ class ApiError(Exception):
     """Raise from application code to produce a specific, safe error response."""
 
     def __init__(
-        self, code: str, message: str, status: int, details: Mapping[str, Any] | None = None
+        self,
+        code: str,
+        message: str,
+        status: int,
+        details: Mapping[str, Any] | None = None,
+        headers: Mapping[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.status = status
         self.details = dict(details) if details is not None else None
+        self.headers = dict(headers) if headers is not None else {}
 
 
 def current_correlation_id() -> str | None:
@@ -70,7 +81,25 @@ def error_response(
 
 
 def _handle_api_error(exc: ApiError) -> Response:
-    return error_response(exc.code, exc.message, exc.status, exc.details)
+    response = error_response(exc.code, exc.message, exc.status, exc.details)
+    response.headers.update(exc.headers)
+    return response
+
+
+def _handle_suspended(_exc: AccountSuspendedError) -> Response:
+    return error_response("ACCOUNT_SUSPENDED", "This account is suspended.", 403)
+
+
+def _handle_not_found(_exc: ResourceNotFoundError) -> Response:
+    return error_response(*_STATUS_CODES[404], status=404)
+
+
+def _handle_store_unavailable(exc: StoreUnavailableError) -> Response:
+    # The cause class only: database messages can name hosts and roles.
+    logger.error("database unavailable", extra={"error": type(exc.__cause__).__name__})
+    return error_response(
+        "SERVICE_UNAVAILABLE", "The service is temporarily unavailable. Try again shortly.", 503
+    )
 
 
 def _handle_http_exception(exc: HTTPException) -> Response:
@@ -91,5 +120,8 @@ def _handle_unexpected(exc: Exception) -> Response:
 
 def register_error_handlers(app: Flask) -> None:
     app.register_error_handler(ApiError, _handle_api_error)
+    app.register_error_handler(AccountSuspendedError, _handle_suspended)
+    app.register_error_handler(ResourceNotFoundError, _handle_not_found)
+    app.register_error_handler(StoreUnavailableError, _handle_store_unavailable)
     app.register_error_handler(HTTPException, _handle_http_exception)
     app.register_error_handler(Exception, _handle_unexpected)

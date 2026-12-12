@@ -1,11 +1,12 @@
 import { apiRequest, isRecord, type RequestOptions } from "./client";
 import { ApiError } from "./errors";
-import type { Health, Readiness } from "./types";
+import type { CurrentUser, Health, Readiness } from "./types";
 
 /** operationId -> path, mirrored from backend/openapi/openapi.json (checked by operations.test.ts). */
 export const API_OPERATIONS = {
   getHealth: "/health",
   getReadiness: "/ready",
+  getCurrentUser: "/users/me",
 } as const;
 
 function invalid(): ApiError {
@@ -50,4 +51,28 @@ export async function getReadiness(options?: RequestOptions): Promise<Readiness>
     checks[name] = value;
   }
   return { status: data["status"], checks };
+}
+
+function isTextOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+export async function getCurrentUser(
+  accessToken: string,
+  options?: RequestOptions,
+): Promise<CurrentUser> {
+  const data = await apiRequest(API_OPERATIONS.getCurrentUser, { ...options, accessToken });
+  if (!isRecord(data)) throw invalid();
+  const { id, email, display_name, provider, status, created_at } = data;
+  if (
+    typeof id !== "string" ||
+    !isTextOrNull(email) ||
+    !isTextOrNull(display_name) ||
+    (provider !== "google" && provider !== "github") ||
+    status !== "active" ||
+    typeof created_at !== "string"
+  ) {
+    throw invalid();
+  }
+  return { id, email, display_name, provider, status, created_at };
 }

@@ -30,3 +30,10 @@ services:
       # on your Cloudflare account, so it is entered in the Render dashboard, never committed.
       - key: CAE_CORS_ALLOWED_ORIGINS
         sync: false
+      # Phase 3 (ADR-0013). Both are entered in the Render dashboard, never committed.
+      # The Supabase project URL (public). The API will not start in production without it.
+      - key: CAE_SUPABASE_URL
+        sync: false
+      # SECRET: the session pooler connection string for the least-privilege cae_app role.
+      - key: CAE_DATABASE_URL
+        sync: false

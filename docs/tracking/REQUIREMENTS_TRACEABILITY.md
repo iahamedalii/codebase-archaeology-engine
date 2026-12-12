@@ -36,8 +36,8 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | FR-11 | Repository search | P10 | Scope of 'repository content' open: SI-11 [AM-01: metadata + snippets] | NOT STARTED | - |
 | FR-12 | Architecture visualization | P10, P11 | Bounded graph + list alternative | NOT STARTED | - |
 | FR-13 | Repository-scoped AI assistant | P12 | Evaluation set; injection tests [AM-01] | NOT STARTED | - |
-| FR-14 | Authentication | P3 | Login/logout/expiry tests | NOT STARTED | - |
-| FR-15 | Authorization and resource ownership | P3, P4, every phase, P13 | Cross-user tests per resource | NOT STARTED | - |
+| FR-14 | Authentication | P3 | Login/logout/expiry tests | IMPLEMENTED, unverified | ADR-0013; tests written, not run (TE-042) |
+| FR-15 | Authorization and resource ownership | P3, P4, every phase, P13 | Cross-user tests per resource | IN PROGRESS | P3: token boundary, own-account isolation, ownership rule (no owned resources until P4); not run (TE-042) |
 | FR-16 | Anonymous exploration | P3, P4, P6 | Policy undefined: SI-07 [AM-03: no anonymous analysis or preview, D-021] | DEFERRED (partial) | - |
 | FR-17 | Registered user capabilities | P3, P6, P9, P12 | Per-feature authz tests | NOT STARTED | - |
 | FR-18 | Saved analyses and analysis versions | P4, P8, P9 | Reopen does not re-run; comparison scope SI-09 [AM-02, AM-04] | NOT STARTED | - |

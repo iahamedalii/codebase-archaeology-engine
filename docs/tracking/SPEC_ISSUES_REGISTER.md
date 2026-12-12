@@ -15,7 +15,7 @@ Priority guide: items needed by Phase 0-2 first; items that shape the data model
 | SI-01 | resolved | D-023: the missing document's content is covered by Doc 04 s10, Doc 07 s4, Doc 06 s19 and the provider checklist |
 | SI-02 | resolved | D-018: ADR-0001 approved |
 | SI-03 | resolved | D-017 / AM-07 / ADR-0007: no component or icon library in Phase 1; tokens clear Tailwind defaults; Radix primitives if needed later |
-| SI-04 | open | P-007: pull minimal DB baseline into Phase 3? |
+| SI-04 | resolved | D-042: minimal DB baseline pulled into Phase 3 (ADR-0013) |
 | SI-05 | resolved | D-010 / ADR-0003 / AM-01 |
 | SI-06 | resolved | D-011 / ADR-0004 / AM-02 |
 | SI-07 | resolved | D-012, D-021, D-022 / ADR-0005 (accepted) / AM-03 |

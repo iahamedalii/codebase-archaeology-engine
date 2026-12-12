@@ -5,6 +5,8 @@
   python scripts/dev.py setup    Create .venv, install backend and frontend dependencies from the locks.
   python scripts/dev.py api      Run the Flask API on http://127.0.0.1:5000 (auto-reload).
   python scripts/dev.py web      Run the Vite dev server on http://127.0.0.1:5173 (proxies /api).
+  python scripts/dev.py db       Start the local PostgreSQL (Docker Compose, port 54329).
+  python scripts/dev.py migrate  Apply database migrations to the database in your .env.
   python scripts/dev.py check    Run every lint, type, format and test check for both halves.
 
 Run `setup` once; use `api` and `web` in two terminals. Nothing here needs bash.
@@ -13,6 +15,7 @@ Run `setup` once; use `api` and `web` in two terminals. Nothing here needs bash.
 import argparse
 import os
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -23,6 +26,8 @@ FRONTEND = ROOT / "frontend"
 VENV = ROOT / ".venv"
 PY_MIN, PY_MAX_EXCL = (3, 12), (3, 14)
 NODE_OK_MAJORS = {22: (22, 13), 24: (24, 0)}  # major -> minimum (major, minor)
+LOCAL_DB_PORT = 54329
+LOCAL_TEST_DB_URL = f"postgresql://cae:cae-local-only@127.0.0.1:{LOCAL_DB_PORT}/cae_test"
 
 
 def venv_python() -> Path:
@@ -109,8 +114,33 @@ def web() -> None:
     run([npm(), "run", "dev"], FRONTEND)
 
 
+def db() -> None:
+    docker = shutil.which("docker")
+    if docker is None:
+        sys.exit("Docker not found. Install Docker Desktop, or point CAE_DATABASE_URL elsewhere.")
+    run([docker, "compose", "up", "-d", "--wait", "db"], ROOT)
+
+
+def migrate() -> None:
+    run([require_venv(), "-m", "alembic", "upgrade", "head"], BACKEND)
+
+
+def local_database_is_up() -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", LOCAL_DB_PORT), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
 def check() -> None:
     py = require_venv()
+    if not os.environ.get("CAE_TEST_DATABASE_URL"):
+        if local_database_is_up():
+            os.environ["CAE_TEST_DATABASE_URL"] = LOCAL_TEST_DB_URL
+            print(f"Database tests will use the local test database on port {LOCAL_DB_PORT}.")
+        else:
+            print("WARNING: database tests will be SKIPPED. Run `python scripts/dev.py db` first.")
     run([py, "-m", "ruff", "check", "."], BACKEND)
     run([py, "-m", "ruff", "format", "--check", "."], BACKEND)
     run([py, "-m", "mypy"], BACKEND)
@@ -122,11 +152,13 @@ def check() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["doctor", "setup", "api", "web", "check"])
+    parser.add_argument("command", choices=["doctor", "setup", "api", "web", "db", "migrate", "check"])
     command = parser.parse_args().command
     if command == "doctor":
         sys.exit(doctor())
-    {"setup": setup, "api": api, "web": web, "check": check}[command]()
+    commands = {"setup": setup, "api": api, "web": web, "check": check}
+    commands |= {"db": db, "migrate": migrate}
+    commands[command]()
 
 
 if __name__ == "__main__":

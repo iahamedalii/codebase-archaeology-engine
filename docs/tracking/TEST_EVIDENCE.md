@@ -213,6 +213,26 @@ These entries record what **you** reported on 2026-12-07 (Windows runs, GitHub A
 - **Differences from rev2:** the Worker rename to `codeatlas` (`frontend/wrangler.jsonc`, comments in `render.yaml` and `settings.py`, README), the nine files of the correction (the two code files byte-identical to what the builder delivered; the documents edited after delivery), UTF-8 byte-order marks added to `DEPLOYMENT.md`, `PHASE_2_VERIFICATION.md` and `TEST_EVIDENCE.md` (removed again: `.editorconfig` requires plain UTF-8).
 - **Limit:** the source commit cannot be read from the ZIP. The commits quoted here (`3de27d0`, `615e080e...`) come from your message.
 
+## TE-040 - Phase 2 closing verification (user-reported, 2026-12-10)
+Reported by the user in the Phase 2 approval and Phase 3 start messages; the builder did not observe or re-run it.
+- **Commit:** `80f59b6` on `main`.
+- **Windows:** 173 backend passed, 1 skipped; 32 frontend passed; `verify_phase0.py` 20/20.
+- **Live integrated smoke test:** **13 passed, 0 failed** (the User-Agent correction D-039 verified live; KI-16 closed).
+- **GitHub Actions:** CI and the manual Deploy workflow both green.
+- **Browser:** demo-tier notice, Build line and `CAE API - Alive` on `/status`.
+- **Settings:** Render Auto-Deploy Off; Cloudflare Git integration disconnected; no payment method added.
+- **Outcome:** Phase 2 approved (D-041). TE-036 stays as the historical failure.
+
+## TE-041 - Handoff snapshot check at Phase 3 start: FAILED (builder, 2026-12-11)
+- **Command:** `python3 scripts/snapshot.py verify` and `sha256sum -c SNAPSHOT_MANIFEST.sha256` on the supplied `CodeAtlas-Latest-Source.zip`.
+- **Result:** the archive was intact, but **14 files differed** from its manifest.
+- **Cause (compared with public archives of the repository, read-only, no credentials):** the ZIP's 137 files were identical to commit `615e080` (before the User-Agent fix, D-039 to D-042 absent); its manifest matched the older commit `3de27d0`.
+- **Resolution:** Phase 3 was built on the public `main` archive at `c35a1d0` (`80f59b6` plus the four-file Phase 2 approval commit), which matches the user's description. The specification manifest verified. The committed `SNAPSHOT_MANIFEST.sha256` on `main` is also stale (KI-17).
+
+## TE-042 - Phase 3 static checks only; tests NOT RUN (builder, 2026-12-11, D-043)
+- **Run, passing:** `ruff check`, `ruff format --check`, `mypy` (53 files); frontend `tsc --noEmit`, ESLint, Prettier, `vite build` with placeholder values (policy present in `dist/_headers`, no inline script); a build with a secret-style key refused; `pip-audit` on both lock files and `npm audit --omit=dev`: no known vulnerabilities; `scripts/verify_phase0.py`.
+- **NOT RUN:** all pytest and Vitest suites, database migrations against any database, Docker, GitHub Actions, any provider, any browser. **Every new test is unexecuted.**
+
 ## Not run
 - **Corrected smoke test against the live deployment (all 13 checks): not run.** This is the pending Phase 2 gate evidence. Command and expectations: `setup/PHASE_2_VERIFICATION.md` section E.
 - **Builder side (no capability here):** Docker, Render, Cloudflare and GitHub Actions executions (your reports above are the only evidence of them), live HTTP to the deployed hosts, a real browser, Windows. Remaining steps for you: `setup/PHASE_2_VERIFICATION.md` (browser confirmation of the demo-tier notice and Build line, rollback rehearsal F).

@@ -38,6 +38,9 @@ def _run_gunicorn(args: list[str], home: Path, port: int, log: Path) -> tuple[in
     """Start gunicorn, wait for /health, stop it. Returns (health status or None, its log)."""
     env = {k: v for k, v in os.environ.items() if k != "XDG_RUNTIME_DIR"}
     env.update({"HOME": str(home), "PORT": str(port), "CAE_ENV": "production"})
+    # Production requires these (ADR-0013). Nothing connects at start-up, so none has to exist.
+    env["CAE_SUPABASE_URL"] = "https://project.example.invalid"
+    env["CAE_DATABASE_URL"] = "postgresql://cae:unused@127.0.0.1:1/cae"
     # Root would be allowed to create the directory, so drop to an unprivileged user like the image.
     drop = os.geteuid() == 0
     status: int | None = None

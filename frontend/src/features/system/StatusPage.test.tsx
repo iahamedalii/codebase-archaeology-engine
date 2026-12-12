@@ -2,7 +2,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { COMMIT, HEALTH, READY, jsonResponse, renderApp, stubApi } from "../../test/helpers";
-import { SLOW_NOTICE_AFTER_MS, WAKE_UP_TIMEOUT_MS } from "./StatusPage";
+import { SLOW_NOTICE_AFTER_MS, WAKE_UP_TIMEOUT_MS } from "./wakeUp";
 
 afterEach(() => {
   vi.unstubAllGlobals();

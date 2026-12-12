@@ -128,7 +128,12 @@ def test_user_input_reaches_the_shell_only_through_an_environment_variable() -> 
 
 
 def test_deployment_secrets_exist_only_in_the_deploy_workflow() -> None:
-    expected = {"RENDER_DEPLOY_HOOK_URL", "CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"}
+    expected = {
+        "RENDER_DEPLOY_HOOK_URL",
+        "CLOUDFLARE_API_TOKEN",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "MIGRATION_DATABASE_URL",
+    }
     deploy_text = (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8")
     assert expected <= set(re.findall(r"secrets\.([A-Z_]+)", deploy_text))
     for workflow in WORKFLOWS.glob("*.yml"):
@@ -150,6 +155,37 @@ def test_the_deploy_pins_the_api_deploy_to_the_commit_and_proves_it() -> None:
     text = (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8")
     assert "&ref=${SHA}" in text
     assert "--expect-commit" in text
+
+
+# --- identity and database (ADR-0013) ----------------------------------------------------
+
+
+def test_the_database_is_migrated_before_the_new_api_is_deployed() -> None:
+    text = (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8")
+    assert text.index("alembic upgrade head") < text.index("-X POST")
+    assert "alembic downgrade" not in text
+
+
+def test_migrations_never_run_when_the_api_starts() -> None:
+    for name in ("Dockerfile", "gunicorn.conf.py"):
+        text = (ROOT / "backend" / name).read_text(encoding="utf-8")
+        code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        assert "alembic upgrade" not in code, name
+
+
+def test_only_a_publishable_key_may_be_built_into_the_frontend() -> None:
+    text = (WORKFLOWS / "deploy.yml").read_text(encoding="utf-8")
+    assert "sb_publishable_*" in text
+    assert "service_role" not in text
+    assert "sb_secret" not in text
+
+
+def test_the_runtime_database_role_cannot_change_the_schema() -> None:
+    sql = (ROOT / "backend" / "sql" / "runtime_role.sql").read_text(encoding="utf-8")
+    statements = "\n".join(line for line in sql.splitlines() if not line.startswith("--")).lower()
+    assert "grant select, insert, update on app.users to cae_app" in statements
+    for forbidden in ("delete", "all privileges", "grant all", "superuser", "create on schema"):
+        assert forbidden not in statements
 
 
 # --- CI ----------------------------------------------------------------------------------

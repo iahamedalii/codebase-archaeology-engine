@@ -3,9 +3,13 @@
   "info": {
     "title": "GitHub Codebase Archaeology Engine API",
     "version": "0.1.0",
-    "description": "Phase 2 contract: health (now reporting the build commit), readiness and the shared error envelope. Browser access from another origin is governed by an exact-origin CORS allowlist (CAE_CORS_ALLOWED_ORIGINS, ADR-0011); a preflight from a disallowed origin is answered 403 with error code CORS_ORIGIN_NOT_ALLOWED. CORS is not authentication. Hand-maintained; the endpoint set is checked against the Flask URL map by backend/tests/test_openapi_contract.py."
+    "description": "Phase 3 contract: health, readiness, the shared error envelope and the caller's own account (GET /users/me, bearer access token from Supabase Auth). Browser access from another origin is governed by an exact-origin CORS allowlist (CAE_CORS_ALLOWED_ORIGINS, ADR-0011); a preflight from a disallowed origin is answered 403 with error code CORS_ORIGIN_NOT_ALLOWED. CORS is not authentication. Hand-maintained; the endpoint set is checked against the Flask URL map by backend/tests/test_openapi_contract.py."
   },
-  "servers": [{ "url": "/api/v1" }],
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ],
   "paths": {
     "/health": {
       "get": {
@@ -14,8 +18,18 @@
         "responses": {
           "200": {
             "description": "The process is alive.",
-            "headers": { "X-Correlation-ID": { "$ref": "#/components/headers/CorrelationId" } },
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } }
+            "headers": {
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
           }
         }
       }
@@ -27,13 +41,86 @@
         "responses": {
           "200": {
             "description": "Every registered check passed (vacuously true when none are registered).",
-            "headers": { "X-Correlation-ID": { "$ref": "#/components/headers/CorrelationId" } },
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Readiness" } } }
+            "headers": {
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
           },
           "503": {
             "description": "At least one check failed. Check names are reported; failure details are not.",
-            "headers": { "X-Correlation-ID": { "$ref": "#/components/headers/CorrelationId" } },
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Readiness" } } }
+            "headers": {
+              "X-Correlation-ID": {
+                "$ref": "#/components/headers/CorrelationId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/me": {
+      "get": {
+        "operationId": "getCurrentUser",
+        "summary": "The signed-in caller's own account. Created on first use.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The account. Sent with Cache-Control: no-store.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUser"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED (no bearer token) or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "AUTH_NOT_CONFIGURED, AUTH_UNAVAILABLE (signing keys unobtainable) or SERVICE_UNAVAILABLE (database).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -43,49 +130,159 @@
     "headers": {
       "CorrelationId": {
         "description": "Echo of an accepted X-Correlation-ID request header (8-64 chars of A-Z a-z 0-9 . _ -) or a generated value.",
-        "schema": { "type": "string" }
+        "schema": {
+          "type": "string"
+        }
       }
     },
     "schemas": {
       "Health": {
         "type": "object",
-        "required": ["status", "service", "version", "commit"],
+        "required": [
+          "status",
+          "service",
+          "version",
+          "commit"
+        ],
         "properties": {
-          "status": { "type": "string", "enum": ["ok"] },
-          "service": { "type": "string" },
-          "version": { "type": "string" },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "service": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
           "commit": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "Git commit hash this build was made from (lowercase hex); null when the process was started without one (a local run)."
           }
         }
       },
       "Readiness": {
         "type": "object",
-        "required": ["status", "checks"],
+        "required": [
+          "status",
+          "checks"
+        ],
         "properties": {
-          "status": { "type": "string", "enum": ["ready", "not_ready"] },
-          "checks": { "type": "object", "additionalProperties": { "type": "string", "enum": ["ok", "fail"] } }
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "not_ready"
+            ]
+          },
+          "checks": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "ok",
+                "fail"
+              ]
+            }
+          }
         }
       },
       "ErrorEnvelope": {
         "type": "object",
-        "required": ["error"],
+        "required": [
+          "error"
+        ],
         "properties": {
           "error": {
             "type": "object",
-            "required": ["code", "message", "details", "correlation_id"],
+            "required": [
+              "code",
+              "message",
+              "details",
+              "correlation_id"
+            ],
             "properties": {
               "code": {
                 "type": "string",
                 "description": "Stable machine-readable code, e.g. NOT_FOUND, METHOD_NOT_ALLOWED, PAYLOAD_TOO_LARGE, CORS_ORIGIN_NOT_ALLOWED, INTERNAL_ERROR."
               },
-              "message": { "type": "string", "description": "Safe, human-readable text." },
-              "details": { "type": ["object", "null"] },
-              "correlation_id": { "type": ["string", "null"] }
+              "message": {
+                "type": "string",
+                "description": "Safe, human-readable text."
+              },
+              "details": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "correlation_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
             }
           }
         }
+      },
+      "CurrentUser": {
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "provider",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "google",
+              "github"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
       }
     }
   }

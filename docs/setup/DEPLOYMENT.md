@@ -1,4 +1,6 @@
-# Deployment runbook (Phase 2)
+# Deployment runbook (Phases 2 and 3)
+
+**Phase 3 adds Supabase Auth and PostgreSQL.** Provider setup, the two new GitHub settings plus one secret, and the two new Render variables are in [`PHASE_3_SETUP.md`](PHASE_3_SETUP.md); do its sections 1 to 10 **before** the first Phase 3 deploy. The workflow now migrates the database before it deploys the API. Rolling back code does not downgrade the database.
 
 How the project is deployed, how to set it up the first time, how to deploy and roll back, and what the limits are. Decisions: [ADR-0010](../adr/0010-hosting-and-deployment-topology.md) (hosting), [ADR-0011](../adr/0011-cross-origin-access-and-client-identity.md) (CORS and client identity), [ADR-0012](../adr/0012-deployment-pipeline-and-rollback.md) (pipeline).
 
@@ -33,7 +35,7 @@ flowchart LR
 
 The Worker is named `codeatlas` in `frontend/wrangler.jsonc`; earlier text and tests that mention `cae-web` use it only as a placeholder or example.
 
-Not deployed in this phase: database, queue, worker, graph, authentication, AI, analysis.
+From Phase 3: Supabase Auth and Supabase PostgreSQL (free plan). Not deployed yet: queue, worker, graph, AI, analysis.
 
 ## 2. What has and has not been verified (status 2026-12-07)
 
@@ -103,7 +105,7 @@ In the repository: **Settings, Environments, New environment**, name exactly `pr
 python scripts/smoke_test.py --api-origin https://<your-api>.onrender.com --web-origin https://codeatlas.<subdomain>.workers.dev
 ```
 
-Add `--expect-commit <40-char sha>` to require that exact commit. Exit code 0 means every check passed (13 checks for a full run: 3 API, 6 CORS, 4 frontend; with `--api-only` the 9 API and CORS checks).
+Add `--expect-commit <40-char sha>` to require that exact commit. Exit code 0 means every check passed (16 checks for a full run: 5 API, 6 CORS, 5 frontend; with `--api-only` the 11 API and CORS checks).
 
 The script identifies itself with an explicit `User-Agent` (`cae-smoke-test/1.0 (+https://github.com/iahamedalii/codebase-archaeology-engine)`) and prints it at the start of every run. Cloudflare rejects Python's default `Python-urllib/x` identity with HTTP 403 `error code: 1010` (KI-16). **Before the first run of the corrected script, check that Cloudflare accepts the new identity** (it must answer HTTP 200 with the application's HTML, not 403):
 
@@ -124,6 +126,10 @@ Then run the smoke test. To use a different identity without changing code, pass
 | `PORT` | Render sets it | 10000 | gunicorn binds it |
 | `RENDER_GIT_COMMIT` | Render sets it | commit | exposed as `/api/v1/health` `commit` |
 | `VITE_API_BASE_URL`, `VITE_HOSTING_TIER` | built into the frontend by the workflow | API URL, `demo` | build-time only; change means redeploy |
+| `CAE_SUPABASE_URL` | Render dashboard | project URL (public) | the API will not start in production without it |
+| `CAE_DATABASE_URL` | Render dashboard | **secret**, session pooler, `cae_app` role | same |
+| `MIGRATION_DATABASE_URL` | GitHub `production` secret | **secret**, session pooler, `postgres` role | used only by the migration step |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | GitHub `production` variables | public | compiled into the frontend as `VITE_...` |
 
 ## 7. Logs and health
 

@@ -7,6 +7,8 @@ export const DEFAULT_TIMEOUT_MS = 10_000;
 export interface RequestOptions {
   /** HTTP statuses whose JSON body is a normal result rather than an error (e.g. 503 from /ready). */
   acceptStatuses?: readonly number[];
+  /** Sent as a bearer token. Only for endpoints that need the caller's identity. */
+  accessToken?: string;
   signal?: AbortSignal;
   timeoutMs?: number;
 }
@@ -40,7 +42,9 @@ function readErrorBody(payload: unknown): ErrorBody | null {
  * caller's parser) or throws ApiError. Never throws a raw TypeError or SyntaxError.
  */
 export async function apiRequest(path: string, options: RequestOptions = {}): Promise<unknown> {
-  const { acceptStatuses = [], signal, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
+  const { acceptStatuses = [], accessToken, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (accessToken !== undefined) headers["Authorization"] = `Bearer ${accessToken}`;
   const controller = new AbortController();
   const state = { timedOut: false };
   const timer = setTimeout(() => {
@@ -55,7 +59,7 @@ export async function apiRequest(path: string, options: RequestOptions = {}): Pr
   let response: Response;
   try {
     response = await fetch(`${baseUrl()}${path}`, {
-      headers: { Accept: "application/json" },
+      headers,
       signal: controller.signal,
     });
   } catch (cause) {

@@ -1,6 +1,7 @@
 # Response headers for the static frontend (Cloudflare Workers Static Assets "_headers" file).
-# Vite copies public/ into dist/, which is the assets directory. A Content-Security-Policy is
-# deliberately not set yet: it needs the API origin and a real-browser check (KI-08, Phase 13).
+# Vite copies public/ into dist/, which is the assets directory. The Content-Security-Policy is
+# not written here: it depends on the API and Supabase origins, so the build adds it to
+# dist/_headers (vite-csp.ts).
 
 /*
   X-Content-Type-Options: nosniff

@@ -11,7 +11,8 @@ which once made every frontend check fail although the site was serving correctl
 Origins are scheme://host only (no path). The script waits for a sleeping free-tier API to wake
 (``--cold-start-timeout``) and, with ``--expect-commit``, keeps polling ``/api/v1/health`` until the
 API reports that commit (``--deploy-timeout``), so "the deploy finished" and "the right code is
-running" are proven, not assumed. It makes only GET and OPTIONS requests and sends no credentials.
+running" are proven, not assumed. It makes only GET and OPTIONS requests and sends no real
+credentials (one request carries a deliberately invalid token, which the API must refuse).
 Exit code 0 means every check passed.
 """
 
@@ -26,6 +27,8 @@ from dataclasses import dataclass, field
 from typing import NamedTuple
 
 EVIL_ORIGIN = "https://not-allowed.example"
+# Deliberately not a token: the API must refuse it. No real credential is ever sent.
+INVALID_TOKEN = "smoke-test-not-a-real-token"  # noqa: S105 - not a secret
 POLL_SECONDS = 10.0
 
 # An honest, identifying client name, not a browser impersonation: it says what the client is and
@@ -184,6 +187,18 @@ def run_checks(
         missing.status == 404 and b'"correlation_id"' in missing.body,
         f"HTTP {missing.status}",
     )
+    anonymous = fetch("GET", f"{api}/api/v1/users/me", {"Accept": "application/json"}, t)
+    report.check(
+        "api_requires_authentication",
+        anonymous.status == 401 and b'"UNAUTHENTICATED"' in anonymous.body,
+        f"HTTP {anonymous.status} for /users/me without a token",
+    )
+    forged = fetch("GET", f"{api}/api/v1/users/me", {"Authorization": f"Bearer {INVALID_TOKEN}"}, t)
+    report.check(
+        "api_rejects_an_invalid_token",
+        forged.status == 401 and b'"INVALID_TOKEN"' in forged.body,
+        f"HTTP {forged.status} for /users/me with an invalid token",
+    )
 
     print("CORS", flush=True)
     allowed = fetch("GET", f"{api}/api/v1/health", {"Origin": web}, t)
@@ -252,6 +267,17 @@ def run_checks(
             root,
             f"nosniff={root.headers.get('x-content-type-options')!r}, "
             f"x-frame-options={root.headers.get('x-frame-options')!r}",
+        ),
+    )
+    policy = root.headers.get("content-security-policy", "")
+    report.check(
+        "web_content_security_policy",
+        "default-src 'self'" in policy and api in policy,
+        _explain(
+            root,
+            "policy present and allows the API"
+            if "default-src 'self'" in policy and api in policy
+            else f"missing, or does not allow {api}: {policy[:120]!r}",
         ),
     )
     scripts = re.findall(r'src="(/assets/[^"]+\.js)"', page)

@@ -1,6 +1,25 @@
-# Local container check of the API image. Phase 1 needs no database, queue or graph service, so none
-# is defined here; later phases add them. The frontend runs natively (see README), not in Compose.
+# Local services. `db` is a real PostgreSQL for development and tests; `api` is a check of the API
+# image. The frontend runs natively (see README), not in Compose. Redis and Neo4j arrive with the
+# phases that need them.
 services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      # A throwaway password for a database that only listens on this machine.
+      POSTGRES_USER: cae
+      POSTGRES_PASSWORD: cae-local-only
+      POSTGRES_DB: cae
+    ports:
+      # 54329 so it cannot collide with a PostgreSQL you already run.
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - cae-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cae -d cae"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
   api:
     build:
       context: .
@@ -11,3 +30,14 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      # Inside Compose the database is reached by its service name. Sign-in additionally needs
+      # CAE_SUPABASE_URL in .env; without it /users/me answers "not configured".
+      CAE_ENV: development
+      CAE_DATABASE_URL: postgresql://cae:cae-local-only@db:5432/cae
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  cae-db:

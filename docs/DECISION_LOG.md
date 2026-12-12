@@ -2,7 +2,7 @@
 
 Authority: decisions here are hierarchy level 1 (Document 08 section 2). They refine, narrow, defer or complete the specification without editing it; the section-by-section mapping is in `tracking/SPEC_AMENDMENTS.md`.
 
-Updated 2026-12-07 (Phase 2: D-029 to D-040). Earlier update: 2026-12-01 (Phase 0 approval). Numbering note: your 2026-12-01 message used P-003 to P-006 for some items; I record each decision by its content below. Your "P-006 remote repository" is D-008; my earlier "P-006 hosting cost" is answered by D-015.
+Updated 2026-12-11 (Phase 3: D-043, D-044; P-019 raised). Earlier update: 2026-12-07 (Phase 2: D-029 to D-040). Earlier update: 2026-12-01 (Phase 0 approval). Numbering note: your 2026-12-01 message used P-003 to P-006 for some items; I record each decision by its content below. Your "P-006 remote repository" is D-008; my earlier "P-006 hosting cost" is answered by D-015.
 
 ## Decisions made by the user
 
@@ -50,12 +50,15 @@ Updated 2026-12-07 (Phase 2: D-029 to D-040). Earlier update: 2026-12-01 (Phase 
 | D-040 | 2026-12-07 | **Deployed resource names (your choice, committed by you):** Render service `cae-api` at `https://cae-api-ec8f.onrender.com`; Cloudflare Worker `codeatlas` at `https://codeatlas.ahamedali.workers.dev` (the specification's example name `cae-web` is superseded by the real one); GitHub `production` environment variables `API_ORIGIN`, `WEB_ORIGIN`, `HOSTING_TIER=demo`. These are public identifiers, not secrets. Hosting remains free (D-029, D-031); no payment method was added. | User (reported 2026-12-07) | TE-034, TE-035 |
 | D-041 | 2026-12-10 | **Phase 2 formally approved; Phase 3 authorized.** User verified commit `80f59b6` on Windows (173 backend passed, 1 skipped; 32 frontend passed; `verify_phase0.py` 20/20), live integrated smoke test passing **13/13**, GitHub Actions CI and manual Deploy workflow both green, browser confirmation of demo-tier notice, Build line and `CAE API - Alive`, Render Auto-Deploy Off, Cloudflare Git integration disconnected, and zero cost / no payment method added. Closes KI-16. | User message (Phase 2 approval) | Status file, tracker, PHASE_2_REPORT, KNOWN_ISSUES |
 | D-042 | 2026-12-10 | **P-007 approved (SI-04):** Pull a minimal database baseline (SQLAlchemy session, Alembic baseline, `users` table) into Phase 3 so authentication and account boundaries persist against a real user record from the start. Closes P-007. | User message (Phase 3 start) | Status file, tracker |
+| D-043 | 2026-12-11 | **Implement Phase 3 now; the user runs all tests.** After the plan step the user told the builder to continue, to deliver code and implementation, and not to run tests. Taken as the go-ahead that D-041 had left to follow the plan. The builder still runs formatters, linters, type checks, builds and dependency audits, and records every test as NOT RUN until the user reports it. | User message | TEST_EVIDENCE TE-042, PHASE_3_VERIFICATION |
+| D-044 | 2026-12-11 | Delegated Phase 3 choices: local JWKS verification (asymmetric only), Google and GitHub only, `@supabase/auth-js` with PKCE, `app` schema with a least-privilege `cae_app` role, migrations inside the Deploy workflow, a build-time Content-Security-Policy (closes the gap in KI-08, pending your browser check). | Builder (Doc 08 s10, delegated) | ADR-0013 |
 ## Decisions pending from the user
 
 None are needed to start Phase 1. The items below are not needed until their phase; they are listed so nothing is lost.
 
 | ID | Decision | Needed by | Recommendation / status |
 |---|---|---|---|
+| P-019 | Should deleting an account also delete the Supabase identity (open since ADR-0006)? | When account deletion is built (Phase 4 or later) | Recommend yes. It needs a Supabase secret key on the server, so it is your decision. Until then, removal is manual (PHASE_3_SETUP section 12). |
 | P-013 | GitHub App installation-ownership design (SI-12) | Start of Phase 6 | Validation is mandatory (D-014); I will propose the design as an ADR for approval. |
 | P-012 | Snapshot/run comparison and "reports" in or out of scope (SI-09, SI-10) | Phase 8 | Confirm scope; I will not invent it. |
 

@@ -1,3 +1,3 @@
 export { ApiError } from "./errors";
-export { getHealth, getReadiness } from "./operations";
-export type { Health, Readiness } from "./types";
+export { getCurrentUser, getHealth, getReadiness } from "./operations";
+export type { CurrentUser, Health, Readiness } from "./types";

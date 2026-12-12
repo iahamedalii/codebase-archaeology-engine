@@ -8,7 +8,9 @@ It is a portfolio and learning project. It is an exploration tool: it does not m
 
 ## Current status
 
-**Phase 2 - early deployment and CI/CD groundwork: implemented and deployed (Render API, Cloudflare Worker); final verification open, not yet approved.** The first approved deployment on 2026-12-07 passed 9 of 13 smoke checks: the four frontend checks failed because Cloudflare rejected the smoke test's default client identity (KI-16); the correction is awaiting live verification. Phase 0 was approved on 2026-12-01 and Phase 1 on 2026-12-04. The repository contains a runnable skeleton (a Flask API with `/api/v1/health` and `/api/v1/ready`, the error envelope, correlation IDs, structured logs; a React frontend with a live system-status page) and now a deployment setup: exact-origin CORS, a container that runs the way Render runs it, a Cloudflare Workers Static Assets configuration for the frontend, and one manual, approved GitHub Actions workflow that deploys both. **There is no repository analysis, login, database, queue or AI yet**; those arrive in later phases (see the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md)).
+**Phase 3 - authentication and account boundary: implemented, awaiting verification.** Phases 0, 1 and 2 are approved (Phase 2 on 2026-12-10). The application has a deployed skeleton and now Google and GitHub sign-in through Supabase Auth, server-side token verification, a PostgreSQL account table with migrations, `GET /api/v1/users/me` and an account page. **There is no repository analysis, repository access, queue or AI yet** (see the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md)). Signing in does not grant access to any repository.
+
+Set up the providers with [`docs/setup/PHASE_3_SETUP.md`](docs/setup/PHASE_3_SETUP.md); verify with [`docs/setup/PHASE_3_VERIFICATION.md`](docs/setup/PHASE_3_VERIFICATION.md).
 
 **Hosting honesty.** The deployed API runs on Render's free plan as *temporary* demo-tier hosting: it sleeps when idle and the first request after a quiet period takes about a minute. That is acceptable for early testing and is not production-grade hosting. The reassessment gate, costs and limits are in [ADR-0010](docs/adr/0010-hosting-and-deployment-topology.md). Nothing paid is enabled without the owner's explicit approval (D-029).
 
@@ -54,11 +56,13 @@ You (the owner) manage Git and GitHub. The AI builder delivers a complete projec
 
 ## Quick start (Windows 11 PowerShell, macOS or Linux)
 
-Requirements: Python 3.12 or 3.13, Node.js 22.13+ (or 24+), npm, Git. Docker is optional.
+Requirements: Python 3.12 or 3.13, Node.js 22.13+ (or 24+), npm, Git, and Docker for the local database (without it the account features are off and database tests are skipped).
 
 ```powershell
 python scripts/dev.py doctor     # checks your tool versions
 python scripts/dev.py setup      # creates .venv, installs backend and frontend dependencies from the locks
+python scripts/dev.py db         # local PostgreSQL (needs Docker Desktop)
+python scripts/dev.py migrate    # create or update the tables
 python scripts/dev.py api        # terminal 1: API on http://127.0.0.1:5000
 python scripts/dev.py web        # terminal 2: frontend on http://127.0.0.1:5173
 ```
