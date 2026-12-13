@@ -44,7 +44,7 @@ The specification requires a documented retention and deletion policy and says t
 - **Phase 5:** worker job types for cleanup and sweeping; recovery covers interrupted deletions.
 - **Phase 6:** the sweeper for temporary clones; disconnect handling; the privacy notice.
 - **Phase 8:** Neo4j namespace cleanup; deletion tests across stores.
-- **Phase 3 (open question):** whether deleting an account also deletes the Supabase identity record is not decided; to be settled when authentication is built.
+- **Account deletion and the Supabase identity (decided 2026-12-12, D-046):** deleting an account deletes the `app.users` record **and** the Supabase Auth identity. Each is an independently retryable cleanup step. Deleting the identity needs a Supabase secret key on the server; the ADR that adds the feature must design where that key lives and what it may do, and you approve it before it is added.
 - **Residual exposure to disclose:** deleted data can persist in provider backups according to each provider's own policy. Neo4j Free backup behavior is documented inconsistently (SI-14).
 - **A private-source side effect you accepted:** after disconnect, snippets from private repositories remain stored until the user deletes them.
 - **Tests required:** cascade across all stores; retry of a partially failed deletion; no access during pending deletion; disconnect leaves analyses intact; no quota refund on delete.

@@ -36,8 +36,8 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | FR-11 | Repository search | P10 | Scope of 'repository content' open: SI-11 [AM-01: metadata + snippets] | NOT STARTED | - |
 | FR-12 | Architecture visualization | P10, P11 | Bounded graph + list alternative | NOT STARTED | - |
 | FR-13 | Repository-scoped AI assistant | P12 | Evaluation set; injection tests [AM-01] | NOT STARTED | - |
-| FR-14 | Authentication | P3 | Login/logout/expiry tests | IMPLEMENTED, unverified | ADR-0013; tests written, not run (TE-042) |
-| FR-15 | Authorization and resource ownership | P3, P4, every phase, P13 | Cross-user tests per resource | IN PROGRESS | P3: token boundary, own-account isolation, ownership rule (no owned resources until P4); not run (TE-042) |
+| FR-14 | Authentication | P3 | Login/logout/expiry tests | USER-VERIFIED (2026-12-12, D-045) | ADR-0013; TE-043 (local and live, Google and GitHub) |
+| FR-15 | Authorization and resource ownership | P3, P4, every phase, P13 | Cross-user tests per resource | IN PROGRESS | P3 part USER-VERIFIED (TE-043): token boundary, own-account isolation, suspension, ownership rule; owned resources and their cross-user tests begin in P4 |
 | FR-16 | Anonymous exploration | P3, P4, P6 | Policy undefined: SI-07 [AM-03: no anonymous analysis or preview, D-021] | DEFERRED (partial) | - |
 | FR-17 | Registered user capabilities | P3, P6, P9, P12 | Per-feature authz tests | NOT STARTED | - |
 | FR-18 | Saved analyses and analysis versions | P4, P8, P9 | Reopen does not re-run; comparison scope SI-09 [AM-02, AM-04] | NOT STARTED | - |
@@ -53,14 +53,14 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | NFR-02 | Integration consistency | Every phase gate | Vertical-slice integration checks | IN PROGRESS | P1 part: frontend client checked against the OpenAPI contract, VERIFIED: TE-014, TE-015, TE-017 |
 | NFR-03 | Reliability and recovery | P5, P8, P13 | Crash/recovery/cancel tests [AM-02] | NOT STARTED | - |
 | NFR-04 | Reproducibility | P4, P6, P8 | Commit/engine/config recorded per run | NOT STARTED | - |
-| NFR-05 | Security | Every phase, P13 | Security tests; secret scan | IN PROGRESS | P2 part: CORS exact-origin policy, forwarded headers untrusted by default, baseline security headers, secrets only in the GitHub Environment, secret scan extended to deploy hooks (TE-023, TE-025, TE-028); authn/authz, SSRF, injection and the rest pending |
+| NFR-05 | Security | Every phase, P13 | Security tests; secret scan | IN PROGRESS | P2 part: CORS exact-origin policy, forwarded headers untrusted by default, baseline security headers, secrets only in the GitHub Environment, secret scan extended to deploy hooks (TE-023, TE-025, TE-028); authn/authz, SSRF, injection and the rest pending P3: token verification, least-privilege database role, secret-key build guard and CSP USER-VERIFIED (TE-043).|
 | NFR-06 | Privacy | P6, P8, P12, P13 | Policy decisions SI-05, SI-08 [AM-01, AM-04] | NOT STARTED | - |
 | NFR-07 | Performance and resource management | P6, P7, P10, P13 | Configurable limits + resource tests | NOT STARTED | - |
 | NFR-08 | Scalability within project scope | P1, P5 | Separate API/worker processes | IN PROGRESS | P1 part: API entry point and shared-code layout only; worker is P5 |
 | NFR-09 | Observability | P1, P5, P13 | Structured logs, correlation IDs, health | IN PROGRESS | P1 part USER-VERIFIED. P2: health reports the deployed commit (confirmed live: `615e080e...`, TE-034); temporary forwarded-header diagnostic; smoke test (API and CORS checks pass live; frontend checks pending KI-16); worker visibility pending (P5) |
 | NFR-10 | Compatibility and portability | P1, P2 | Env config, reproducible setup, no builder lock-in | IN PROGRESS | P1 part USER-VERIFIED on Windows 11 (D-035). P2: container is host-portable (`PORT`, `CAE_*`), deployment config separated from code; backend also verified on Python 3.13 (TE-021) |
 | NFR-11 | Documentation | Every phase | Docs updated per phase | IN PROGRESS | P1 docs updated (README, MODULE_MAP, ADR-0007 to 0009, verification guide) |
-| NFR-12 | Testing | Every phase, P13 | Test layers per Doc 07 | IN PROGRESS | 206 automated tests (174 backend, 32 frontend) pass in the sandbox: TE-021, TE-022, TE-029, TE-030, TE-038; the user's Windows run (before the correction) passed 145 backend with 1 platform skip and 32 frontend (TE-031); new layers: deployment-configuration guard tests with mutation checks, script end-to-end tests (TE-025, TE-026); other layers pending |
+| NFR-12 | Testing | Every phase, P13 | Test layers per Doc 07 | IN PROGRESS | 206 automated tests (174 backend, 32 frontend) pass in the sandbox: TE-021, TE-022, TE-029, TE-030, TE-038; the user's Windows run (before the correction) passed 145 backend with 1 platform skip and 32 frontend (TE-031); new layers: deployment-configuration guard tests with mutation checks, script end-to-end tests (TE-025, TE-026); other layers pending P3: backend (with PostgreSQL) and frontend suites and the PostgreSQL CI job passed on your machine and in CI (TE-043).|
 | NFR-13 | Deployment | P2, P14 | Early deploy; release runbook | IN PROGRESS | P1 groundwork USER-VERIFIED (D-035). P2: manual approved pipeline, Render and Cloudflare configuration, runbook and rollback IMPLEMENTED. **Deployed 2026-12-07 (your reports): Render API and Cloudflare Worker published through the approved workflow** (TE-033 to TE-035); the API and CORS checks pass live; **the integrated 13-check verification is NOT yet passing**: 4 frontend checks failed on Cloudflare error 1010 (TE-036, KI-16); correction implemented and sandbox-verified only (TE-038); rollback rehearsal and proxy-chain procedure pending |
 | NFR-14 | User experience consistency | P9, P10 | Design Constitution checklist | IN PROGRESS | P1 part: tokens implemented per ADR-0007 (TE-015); full checklist at P9/P10 |
 
@@ -83,7 +83,7 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | AC-13 | Search works on repository data and respects permissions | P10 | NOT STARTED | - |
 | AC-14 | Graph visualization interactive and connected to persisted data | P10 | NOT STARTED | - |
 | AC-15 | AI assistant grounded, permissioned, injection-protected, with evidence references | P12 | NOT STARTED | - |
-| AC-16 | Authentication, authorization and cross-user protection verified | P3, P13 | NOT STARTED | - |
+| AC-16 | Authentication, authorization and cross-user protection verified | P3, P13 | IN PROGRESS | P3 part USER-VERIFIED (TE-043); the full criterion needs the P4+ resources and P13 |
 | AC-17 | Anonymous and registered limits and capabilities enforced [read per AM-03: anonymous users cannot analyze; registered limits enforced] | P4, P5, P6, P13 | NOT STARTED | - |
 | AC-18 | Analysis versions, commit identity and configuration metadata preserved | P4, P8 | NOT STARTED | - |
 | AC-19 | Relevant test levels implemented and executed; failures reported honestly | Every phase, P13 | NOT STARTED | - |

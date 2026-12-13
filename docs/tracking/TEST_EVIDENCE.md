@@ -232,6 +232,18 @@ Reported by the user in the Phase 2 approval and Phase 3 start messages; the bui
 ## TE-042 - Phase 3 static checks only; tests NOT RUN (builder, 2026-12-11, D-043)
 - **Run, passing:** `ruff check`, `ruff format --check`, `mypy` (53 files); frontend `tsc --noEmit`, ESLint, Prettier, `vite build` with placeholder values (policy present in `dist/_headers`, no inline script); a build with a secret-style key refused; `pip-audit` on both lock files and `npm audit --omit=dev`: no known vulnerabilities; `scripts/verify_phase0.py`.
 - **NOT RUN:** all pytest and Vitest suites, database migrations against any database, Docker, GitHub Actions, any provider, any browser. **Every new test is unexecuted.**
+- **Superseded by TE-043:** you then ran them.
+
+## TE-043 - Phase 3 verification (user-reported, 2026-12-12)
+Reported by you in the Phase 3 approval message; the builder did not observe or re-run it. No test counts were given, so none are recorded.
+- **Local, Windows:** backend pytest with PostgreSQL on port 54329 (database tests ran, not skipped); frontend Vitest; type checks, lint and format; `verify_phase0.py` 20/20.
+- **API refusals (local):** 401 for a request without a token and 401 for an invalid token. Your report wrote the codes as "UNAUTHORIZED"; the API's codes are `UNAUTHENTICATED` and `INVALID_TOKEN`, and the live smoke test asserts those exact codes (below).
+- **Browser, local:** Google and GitHub sign-in, sign-out, cancel and suspension flows.
+- **One test changed after delivery (commit `b0f3146`):** `test_an_unreachable_database_is_a_safe_503` now reads the log with `caplog` instead of `capsys`. The builder's `capsys` ordering assumption was wrong; the test's intent (the error is logged, the token is not) is unchanged. This is the only difference between the delivered ZIP and `b0f3146`.
+- **Production setup:** least-privilege `cae_app` role created in Supabase; Render and GitHub `production` values set.
+- **GitHub Actions:** CI passed, including **Backend with PostgreSQL**; the manual Deploy workflow succeeded, with migrations running before the API deploy.
+- **Live:** `scripts/smoke_test.py` **16 passed, 16 checks** (includes `api_requires_authentication` and `api_rejects_an_invalid_token`); `/status` Ready with `auth_keys` and `database` ok; Google and GitHub sign-in work at `https://codeatlas.ahamedali.workers.dev`; **zero Content-Security-Policy errors** in the browser console on `/`, `/status` and `/account`.
+- **Outcome:** Phase 3 approved (D-045). Closes KI-08.
 
 ## Not run
 - **Corrected smoke test against the live deployment (all 13 checks): not run.** This is the pending Phase 2 gate evidence. Command and expectations: `setup/PHASE_2_VERIFICATION.md` section E.

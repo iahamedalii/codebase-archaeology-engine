@@ -31,7 +31,7 @@ Phase 3 needs sign-in with Google and GitHub through Supabase Auth, server-side 
 - A free Supabase project pauses after about 7 idle days and has no backups: sign-in and the account page stop until you restore it.
 - `sslmode=require` encrypts but does not verify the server certificate; `verify-full` with Supabase's CA is a Phase 13 item (KI-21).
 - No application rate limiting yet (needs Redis, Phase 5, and the proxy procedure, KI-09). Supabase rate-limits its own sign-in endpoints.
-- Account deletion is not built; P-019 asks whether it should also delete the Supabase identity.
+- Account deletion is not built. It will delete the account record and the Supabase identity (D-046); the server-side secret key it needs is designed in its own ADR.
 
 ## Verification
 `backend/tests/test_tokens.py`, `test_jwks.py`, `test_users_me.py`, `test_migrations.py`, `test_config_identity.py`, `test_ownership.py`; `frontend/src/features/auth/auth.test.tsx`, `src/vite-csp.test.ts`; `docs/setup/PHASE_3_VERIFICATION.md`. Run by the user (D-043); see TEST_EVIDENCE.

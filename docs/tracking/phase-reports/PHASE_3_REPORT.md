@@ -1,7 +1,7 @@
 # Phase 3 report: Authentication and account boundary
 
 ## 1. Phase and status
-**Implemented; not verified; not approved.** By your instruction (D-043) the builder ran no tests. Static checks pass (TE-042).
+**APPROVED 2026-12-12 (D-045).** Implemented 2026-12-11; by your instruction (D-043) the builder ran no tests, and you ran them (TE-043).
 
 | Requirement (Doc 06 s6) | State |
 |---|---|
@@ -43,5 +43,11 @@ KI-18 to KI-21 (token lifetime, no rate limiting or account deletion, free-plan 
 ## 7. Continuity
 ADR-0013, decision log (D-043, D-044, P-019), tracker, traceability, known issues, module map, README, status file. Remaining: your verification, fixes it reveals, approval.
 
-## 8. Approval request
-Please run the verification and report the results. Phase 4 will not start without your approval.
+## 8. Approval
+Approved by you on 2026-12-12 after local and live verification (TE-043, D-045).
+
+## 9. Closing
+- **Verification:** TE-043. One test was adjusted by you after delivery (`capsys` to `caplog`, commit `b0f3146`).
+- **Decision:** P-019 resolved (D-046): account deletion will remove the account record and the Supabase identity.
+- **Issues:** KI-08 closed. KI-18 to KI-21 remain accepted; KI-17 mitigated.
+- **Next:** Phase 4 (PostgreSQL data foundations). Its handoff is `docs/tracking/handoffs/PHASE_4_HANDOFF.md`; Phase 4 starts only when you authorize it.

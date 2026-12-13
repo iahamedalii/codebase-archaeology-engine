@@ -8,9 +8,9 @@ It is a portfolio and learning project. It is an exploration tool: it does not m
 
 ## Current status
 
-**Phase 3 - authentication and account boundary: implemented, awaiting verification.** Phases 0, 1 and 2 are approved (Phase 2 on 2026-12-10). The application has a deployed skeleton and now Google and GitHub sign-in through Supabase Auth, server-side token verification, a PostgreSQL account table with migrations, `GET /api/v1/users/me` and an account page. **There is no repository analysis, repository access, queue or AI yet** (see the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md)). Signing in does not grant access to any repository.
+**Phases 0 to 3 are approved** (Phase 3 on 2026-12-12). The application has a deployed skeleton, Google and GitHub sign-in through Supabase Auth, server-side token verification, a PostgreSQL account table with migrations, `GET /api/v1/users/me` and an account page. **There is no repository analysis, repository access, queue or AI yet.** Signing in does not grant access to any repository. **Next: Phase 4, PostgreSQL data foundations** (not started; see [`docs/tracking/handoffs/PHASE_4_HANDOFF.md`](docs/tracking/handoffs/PHASE_4_HANDOFF.md) and the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md)).
 
-Set up the providers with [`docs/setup/PHASE_3_SETUP.md`](docs/setup/PHASE_3_SETUP.md); verify with [`docs/setup/PHASE_3_VERIFICATION.md`](docs/setup/PHASE_3_VERIFICATION.md).
+Provider setup: [`docs/setup/PHASE_3_SETUP.md`](docs/setup/PHASE_3_SETUP.md).
 
 **Hosting honesty.** The deployed API runs on Render's free plan as *temporary* demo-tier hosting: it sleeps when idle and the first request after a quiet period takes about a minute. That is acceptable for early testing and is not production-grade hosting. The reassessment gate, costs and limits are in [ADR-0010](docs/adr/0010-hosting-and-deployment-topology.md). Nothing paid is enabled without the owner's explicit approval (D-029).
 

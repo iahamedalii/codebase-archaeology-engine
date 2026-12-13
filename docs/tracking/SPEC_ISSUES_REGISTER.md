@@ -19,7 +19,7 @@ Priority guide: items needed by Phase 0-2 first; items that shape the data model
 | SI-05 | resolved | D-010 / ADR-0003 / AM-01 |
 | SI-06 | resolved | D-011 / ADR-0004 / AM-02 |
 | SI-07 | resolved | D-012, D-021, D-022 / ADR-0005 (accepted) / AM-03 |
-| SI-08 | resolved | D-013 / ADR-0006 / AM-04; numeric defaults are configuration; open sub-question: deleting the Supabase identity with the account (Phase 3) |
+| SI-08 | resolved | D-013 / ADR-0006 / AM-04; numeric defaults are configuration; deleting the Supabase identity with the account: yes (D-046) |
 | SI-09 | open | P-012 |
 | SI-10 | open | P-012 |
 | SI-11 | narrowed | Narrowed by D-010 (AM-01): no search over whole-file bodies; confirm at Phase 10 design |

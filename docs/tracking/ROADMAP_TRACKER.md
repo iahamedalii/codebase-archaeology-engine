@@ -1,15 +1,15 @@
 # Roadmap tracker
 
-Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-11 (Phase 2 approved; Phase 3 implemented, not yet verified).
+Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-12 (Phase 3 approved; Phase 4 handoff prepared, not authorized).
 
-**Current phase: 3 - IMPLEMENTED; user verification pending; not approved. Phase 4 is unauthorized.** Phase 0 was approved 2026-12-01 (D-025), Phase 1 on 2026-12-04 (D-035) and Phase 2 on 2026-12-10 (D-041).
+**Current phase: none in progress. Phases 0 to 3 are approved; Phase 4 is NOT authorized** (its handoff is prepared: `handoffs/PHASE_4_HANDOFF.md`). Approved: Phase 0 on 2026-12-01 (D-025), Phase 1 on 2026-12-04 (D-035), Phase 2 on 2026-12-10 (D-041), Phase 3 on 2026-12-12 (D-045).
 
 | Phase | Name | Status |
 |---|---|---|
 | 0 | Repository and decision baseline | APPROVED (2026-12-01) |
 | 1 | Local skeleton and reproducibility | APPROVED (2026-12-04, D-035) |
 | 2 | Early deployment and CI/CD groundwork | APPROVED (2026-12-10, D-041) |
-| 3 | Authentication and account boundary | IMPLEMENTED; verification pending |
+| 3 | Authentication and account boundary | APPROVED (2026-12-12, D-045) |
 | 4 | PostgreSQL data foundations | NOT STARTED |
 | 5 | Background jobs and worker lifecycle | NOT STARTED |
 | 6 | Repository acquisition | NOT STARTED |
@@ -114,20 +114,23 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 
 | Task | Status | Evidence / note |
 |---|---|---|
-| Token verification (JWKS, asymmetric only) and `/api/v1/users/me` | IMPLEMENTED | ADR-0013; tests NOT RUN (TE-042) |
-| SQLAlchemy, Alembic `0001`, `app.users`, runtime role script | IMPLEMENTED | migrations NOT RUN |
-| Ownership rule, suspension | IMPLEMENTED | NOT RUN |
-| Sign-in, callback, account page, protected route, sign-out | IMPLEMENTED | builds and type-checks; browser NOT RUN |
-| CSP and secret-key build guard | IMPLEMENTED | build output inspected; browser NOT RUN |
-| Deploy/CI changes (migration step, PostgreSQL job), smoke test 13 -> 16 checks | IMPLEMENTED | GitHub Actions NOT RUN |
-| Provider setup and live verification | **PENDING (yours)** | `setup/PHASE_3_VERIFICATION.md` |
+| Token verification (JWKS, asymmetric only) and `/api/v1/users/me` | USER-VERIFIED | ADR-0013; TE-043 |
+| SQLAlchemy, Alembic `0001`, `app.users`, runtime role script | USER-VERIFIED | migrated locally and on Supabase by the Deploy workflow (TE-043) |
+| Ownership rule, suspension | USER-VERIFIED | suspension checked locally (TE-043) |
+| Sign-in, callback, account page, protected route, sign-out | USER-VERIFIED | local and live browser (TE-043) |
+| CSP and secret-key build guard | USER-VERIFIED | zero CSP errors on `/`, `/status`, `/account` (TE-043) |
+| Deploy/CI changes (migration step, PostgreSQL job), smoke test 13 -> 16 checks | USER-VERIFIED | CI and Deploy green; smoke test 16/16 (TE-043) |
+| Provider setup and live verification | DONE (yours) | TE-043 |
 | Sign-up abuse protection | Considered | OAuth only, email provider off; further limits with Phase 5 |
+
+**Status: APPROVED 2026-12-12 (D-045).** P-019 decided (D-046): account deletion will remove the Supabase identity too; not built yet.
 
 ## Phase 4 - PostgreSQL data foundations
 **Scope:** SQLAlchemy models, Alembic, account/source/analysis/job skeleton, quota and dispatch intent, constraints/indexes, test DB.
 **Gate:** migrations from clean DB and forward upgrade verified; constraints and ownership queries tested.
 **Approved decisions to honor:** ADR-0003 `source_snippets`; ADR-0004 core and graph status fields; ADR-0005 `usage_events` ledger, idempotency keys, tier-keyed quota config (accounting rules approved, D-022); ADR-0006 cleanup/tombstone tables and cascading deletes.
-**Decisions:** P-008 (SI-06), P-009 (SI-07).
+**Decisions:** all made (D-011, D-012, D-021, D-022, D-046); none pending for this phase.
+**Status: NOT STARTED. Handoff prepared (`handoffs/PHASE_4_HANDOFF.md`); awaiting your authorization.**
 
 ## Phase 5 - Background jobs and worker lifecycle
 **Scope:** Redis/RQ, separate worker, durable job state, outbox/dispatch recovery, idempotent claim, status endpoint, cancel/retry/timeout/graceful shutdown.

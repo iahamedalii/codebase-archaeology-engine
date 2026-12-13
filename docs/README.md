@@ -12,6 +12,7 @@
 | `tracking/REQUIREMENTS_TRACEABILITY.md` | PRD FR/NFR/product-acceptance items mapped to phases and evidence. |
 | `tracking/CAPABILITY_COVERAGE.md` | Analysis-engine, AI, search and evolution capability coverage (audit addendum sections 2-4). |
 | `tracking/SPEC_ISSUES_REGISTER.md` | Conflicts, gaps and risks found while cross-referencing the specification. |
+| `tracking/handoffs/` | Phase handoff packages: the next phase's map and the starter message for a new conversation. |
 | `tracking/TEST_EVIDENCE.md` | Every verification command actually run, with date and result. |
 | `tracking/KNOWN_ISSUES.md` | Known defects and limitations. |
 | `tracking/phase-reports/` | One report per phase in the Document 08 section 11 format. |
