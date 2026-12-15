@@ -2,7 +2,10 @@ import logging
 import os
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 from alembic import command
@@ -12,8 +15,13 @@ from flask.testing import FlaskClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
-from app import DATABASE_KEY, create_app
+from app import DATABASE_KEY, build_quota_policies, create_app
+from app.application.accounts import Account
+from app.application.analyses import AnalysisService
+from app.application.deletion import DeletionService
+from app.application.quota import QuotaPolicy, QuotaService
 from app.config import Settings
+from app.persistence import Database
 from identity_provider import LocalIdentityProvider, running_identity_provider
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -119,3 +127,59 @@ def account_app(idp: LocalIdentityProvider, migrated_database: str) -> Iterator[
     )
     yield app
     app.extensions[DATABASE_KEY].dispose()
+
+
+# --- Phase 4: accounts and use cases on a real database ------------------------------------------
+
+
+@dataclass(frozen=True)
+class Services:
+    url: str
+    database: Database
+    quota: QuotaService
+    analyses: AnalysisService
+    deletion: DeletionService
+
+
+def create_account(url: str, *, status: str = "active", tier: str = "free") -> Account:
+    ((identifier, created_at),) = run_sql(
+        url,
+        "insert into app.users (auth_subject, provider, status, tier) "
+        "values (gen_random_uuid(), 'google', :status, :tier) returning id, created_at",
+        status=status,
+        tier=tier,
+    )
+    assert isinstance(identifier, UUID)
+    assert isinstance(created_at, datetime)
+    return Account(identifier, None, None, "google", status, created_at)
+
+
+def build_services(url: str, policies: dict[str, QuotaPolicy] | None = None) -> Services:
+    database = Database(url)
+    quota = QuotaService(
+        database, policies or build_quota_policies(Settings(_env_file=None, env="test"))
+    )
+    return Services(
+        url,
+        database,
+        quota,
+        AnalysisService(database, quota, engine_version="test-1"),
+        DeletionService(database),
+    )
+
+
+def finish_jobs(url: str, run_id: UUID, state: str = "completed") -> None:
+    """Stand in for the worker that arrives in Phase 5: end a run's jobs."""
+    run_sql(
+        url,
+        "update app.jobs set state = :state, finished_at = now() where run_id = :run",
+        state=state,
+        run=run_id,
+    )
+
+
+@pytest.fixture
+def services(migrated_database: str) -> Iterator[Services]:
+    built = build_services(migrated_database)
+    yield built
+    built.database.dispose()

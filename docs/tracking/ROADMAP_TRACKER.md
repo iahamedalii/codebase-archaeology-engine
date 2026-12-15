@@ -1,8 +1,8 @@
 # Roadmap tracker
 
-Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-12 (Phase 3 approved; Phase 4 handoff prepared, not authorized).
+Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-14 (Phase 4 implemented, awaiting your verification).
 
-**Current phase: none in progress. Phases 0 to 3 are approved; Phase 4 is NOT authorized** (its handoff is prepared: `handoffs/PHASE_4_HANDOFF.md`). Approved: Phase 0 on 2026-12-01 (D-025), Phase 1 on 2026-12-04 (D-035), Phase 2 on 2026-12-10 (D-041), Phase 3 on 2026-12-12 (D-045).
+**Current phase: 4 (PostgreSQL data foundations), implemented and awaiting your verification.** Phases 0 to 3 are approved. Approved: Phase 0 on 2026-12-01 (D-025), Phase 1 on 2026-12-04 (D-035), Phase 2 on 2026-12-10 (D-041), Phase 3 on 2026-12-12 (D-045). Phase 5 is not authorized.
 
 | Phase | Name | Status |
 |---|---|---|
@@ -10,7 +10,7 @@ Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Ro
 | 1 | Local skeleton and reproducibility | APPROVED (2026-12-04, D-035) |
 | 2 | Early deployment and CI/CD groundwork | APPROVED (2026-12-10, D-041) |
 | 3 | Authentication and account boundary | APPROVED (2026-12-12, D-045) |
-| 4 | PostgreSQL data foundations | NOT STARTED |
+| 4 | PostgreSQL data foundations | AWAITING VERIFICATION |
 | 5 | Background jobs and worker lifecycle | NOT STARTED |
 | 6 | Repository acquisition | NOT STARTED |
 | 7 | Analysis engine foundations | NOT STARTED |
@@ -130,9 +130,18 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 **Gate:** migrations from clean DB and forward upgrade verified; constraints and ownership queries tested.
 **Approved decisions to honor:** ADR-0003 `source_snippets`; ADR-0004 core and graph status fields; ADR-0005 `usage_events` ledger, idempotency keys, tier-keyed quota config (accounting rules approved, D-022); ADR-0006 cleanup/tombstone tables and cascading deletes.
 **Decisions:** all made (D-011, D-012, D-021, D-022, D-046); none pending for this phase.
-**Status: NOT STARTED. Handoff prepared (`handoffs/PHASE_4_HANDOFF.md`); awaiting your authorization.**
+| Item | Status | Evidence |
+|---|---|---|
+| Models and migration `0002` (11 new tables, `users` widened) | IMPLEMENTED; upgrade, drift check, downgrade and upgrade-from-`0001` run by the builder on PostgreSQL 16 | TE-045 |
+| Quota ledger, atomic reservation, refunds | IMPLEMENTED; tests NOT RUN | TE-045 |
+| Submit, retry, read and deletion-request use cases; cross-user denial | IMPLEMENTED; tests NOT RUN | TE-045 |
+| Runtime-role grants | IMPLEMENTED; tests NOT RUN | TE-045 |
+| Your tests, local migration, CI, deploy | TO DO (yours) | `setup/PHASE_4_VERIFICATION.md` |
+
+**Status: AWAITING VERIFICATION.** Authorized 2026-12-13 (D-047).
 
 ## Phase 5 - Background jobs and worker lifecycle
+Handoff prepared: `handoffs/PHASE_5_HANDOFF.md`. **Not authorized.**
 **Scope:** Redis/RQ, separate worker, durable job state, outbox/dispatch recovery, idempotent claim, status endpoint, cancel/retry/timeout/graceful shutdown.
 **Gate:** job queued/claimed/completed/failed/cancelled/duplicate-delivered/worker-crashed/recovered; user runs API and worker separately.
 **Approved decisions to honor:** ADR-0004 graph repair job (free of quota); ADR-0005 refund/charge rules per job outcome and concurrency limits; ADR-0006 cleanup jobs and sweeper.

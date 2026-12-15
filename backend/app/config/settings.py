@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Annotated, Literal, Self
 from urllib.parse import parse_qs, urlsplit, urlunsplit
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # backend/app/config/settings.py -> parents: config, app, backend, <repository root>
@@ -28,6 +28,21 @@ _DB_SCHEMES = ("postgres", "postgresql", _DB_DRIVER)
 _LOCAL_DB_HOSTS = ("localhost", "127.0.0.1", "::1", "db")
 # sslmode values that actually encrypt. "prefer", "allow" and "disable" can send data in clear text.
 _ENCRYPTED_SSLMODES = ("require", "verify-ca", "verify-full")
+
+
+_TIER_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+DEFAULT_QUOTA_TIER = "free"
+
+
+class QuotaTier(BaseModel):
+    """One tier's analysis quota (ADR-0005). Defaults are the approved values."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    analyses: int = Field(default=2, ge=0, le=1_000)
+    window_hours: int = Field(default=24, ge=1, le=720)
+    # Refunds for cancellations and early failures the user caused, per window.
+    user_refunds: int = Field(default=4, ge=0, le=1_000)
 
 
 class Settings(BaseSettings):
@@ -80,6 +95,22 @@ class Settings(BaseSettings):
     # Connection used only by `alembic upgrade` (it may change the schema). Falls back to
     # database_url. In deployments it is a different, more privileged role than the API's.
     migration_database_url: SecretStr | None = None
+
+    # --- Phase 4: analysis quota (ADR-0005) ------------------------------------------------------
+
+    # JSON keyed by tier name. The one place quota numbers are configured.
+    quota_tiers: dict[str, QuotaTier] = Field(
+        default_factory=lambda: {DEFAULT_QUOTA_TIER: QuotaTier()}
+    )
+
+    @field_validator("quota_tiers")
+    @classmethod
+    def _check_tiers(cls, tiers: dict[str, QuotaTier]) -> dict[str, QuotaTier]:
+        if DEFAULT_QUOTA_TIER not in tiers:
+            raise ValueError(f"quota_tiers must define the {DEFAULT_QUOTA_TIER!r} tier")
+        if not all(_TIER_NAME.fullmatch(name) for name in tiers):
+            raise ValueError("quota tier names are lower-case letters, digits, '-' and '_'")
+        return tiers
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod

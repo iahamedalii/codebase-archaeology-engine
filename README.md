@@ -8,7 +8,7 @@ It is a portfolio and learning project. It is an exploration tool: it does not m
 
 ## Current status
 
-**Phases 0 to 3 are approved** (Phase 3 on 2026-12-12). The application has a deployed skeleton, Google and GitHub sign-in through Supabase Auth, server-side token verification, a PostgreSQL account table with migrations, `GET /api/v1/users/me` and an account page. **There is no repository analysis, repository access, queue or AI yet.** Signing in does not grant access to any repository. **Next: Phase 4, PostgreSQL data foundations** (not started; see [`docs/tracking/handoffs/PHASE_4_HANDOFF.md`](docs/tracking/handoffs/PHASE_4_HANDOFF.md) and the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md)).
+**Phases 0 to 3 are approved; Phase 4 is implemented and awaiting verification.** The application has a deployed skeleton, Google and GitHub sign-in through Supabase Auth, server-side token verification, `GET /api/v1/users/me` and an account page. Phase 4 adds the PostgreSQL model for repositories, analyses, jobs, an analysis quota and deletion, not yet exposed over HTTP. **There is no repository analysis, repository access, queue or AI yet.** Signing in does not grant access to any repository. See the [Phase 4 report](docs/tracking/phase-reports/PHASE_4_REPORT.md), [how to verify it](docs/setup/PHASE_4_VERIFICATION.md) and the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md).
 
 Provider setup: [`docs/setup/PHASE_3_SETUP.md`](docs/setup/PHASE_3_SETUP.md).
 

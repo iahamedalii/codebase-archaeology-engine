@@ -6,8 +6,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.pool import NullPool
 
 from app.config import load_settings
+from app.persistence import models  # noqa: F401 - registers every table on Base.metadata
 from app.persistence.base import SCHEMA, Base
-from app.persistence.models import User  # noqa: F401 - registers the table on Base.metadata
 
 
 def _include_name(name: str | None, type_: str, _parents: object) -> bool:

@@ -4,6 +4,8 @@
 ``Settings`` object, so tests and processes each get an isolated instance (Doc 02 s3.4).
 """
 
+from datetime import timedelta
+
 from flask import Flask
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -13,6 +15,7 @@ from app.api.errors import register_error_handlers
 from app.api.middleware import register_middleware
 from app.api.v1 import api_v1
 from app.application.accounts import AccountService
+from app.application.quota import QuotaPolicy
 from app.auth import TokenVerifier
 from app.config import Settings, load_settings
 from app.observability.logging import configure_logging
@@ -42,6 +45,20 @@ def _connect(app: Flask, settings: Settings, readiness: ReadinessRegistry) -> No
         app.extensions[DATABASE_KEY] = database  # so a short-lived caller can close the pool
     app.extensions[VERIFIER_KEY] = verifier
     app.extensions[ACCOUNTS_KEY] = accounts
+
+
+def build_quota_policies(settings: Settings) -> dict[str, QuotaPolicy]:
+    """Configuration to the quota policy the use cases take. The submission endpoint (Phase 5)
+    builds its services with this.
+    """
+    return {
+        name: QuotaPolicy(
+            analyses=tier.analyses,
+            window=timedelta(hours=tier.window_hours),
+            user_refunds=tier.user_refunds,
+        )
+        for name, tier in settings.quota_tiers.items()
+    }
 
 
 def create_app(settings: Settings | None = None) -> Flask:

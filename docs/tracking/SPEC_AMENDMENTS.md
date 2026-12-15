@@ -63,3 +63,8 @@ Implemented by ADR-0007: no component or icon library; Tailwind defaults cleared
 - **Effective rule:** the frontend is hosted on Cloudflare Workers Static Assets (assets only), the API on a Render free web service temporarily for Phases 2 to 4 (reassessment gate before Phase 5 and before real external-user functionality). Cross-origin access uses an exact-origin allowlist; CORS is never authentication; trusted proxy count defaults to 0 until established by controlled tests. Deployments happen only through one manual, approved GitHub Actions workflow. No paid service or usage-based billing may be activated without the user's explicit approval. Document 07's reference to "Vercel or approved static/web provider" is satisfied by this approval.
 - **Downstream:** `/api/v1/health` returns `commit`; the frontend shows a demo-tier notice; a hosting decision gate is scheduled at the start of Phase 5.
 
+### AM-11 - Repository sources are per user
+- **Decision / ADR:** D-047 / ADR-0014. **Type:** Decides + Narrows.
+- **Original text affected:** Doc 04 s2 (entity model: `REPOSITORY_ACCESS`) and s3.1 (`repository_access`/ownership mapping); Doc 03 s6.4 ("reuses an authorized existing source") and s13.3 (retry as a new attempt or a new execution); ADR-0005 clause 9 (usage endpoint).
+- **Effective rule:** a repository source belongs to exactly one user (`owner_id`); there is no shared source or access table, and a source is reused only by its owner. A user retry is a new run linked to the failed one. The usage endpoint arrives with the submission endpoint, not in Phase 4.
+- **Downstream:** Phase 6 adds the GitHub installation mapping to the per-user source.

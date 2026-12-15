@@ -172,7 +172,7 @@ If a secret was committed or pasted anywhere: revoke it first, then tell the bui
 - Frontend: Cloudflare dashboard, the `codeatlas` Worker, **Deployments**, roll back to a previous version.
 After a provider-side rollback, the repository and the live version differ; run the workflow for the commit you want to keep so they agree again.
 
-No database exists yet, so there are no data migrations to reverse. From Phase 4 on, rollback must account for migrations (ADR to come).
+Rolling back code does **not** downgrade the database (ADR-0013). Migrations are therefore written to stay compatible with the previous release: `0002` (Phase 4) only adds tables, a column with a default and a wider status check. Never run `alembic downgrade` against production; the free database has no backups (KI-20).
 
 ## 11. Troubleshooting
 

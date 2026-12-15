@@ -250,3 +250,16 @@ Reported by you in the Phase 3 approval message; the builder did not observe or 
 - **Builder side (no capability here):** Docker, Render, Cloudflare and GitHub Actions executions (your reports above are the only evidence of them), live HTTP to the deployed hosts, a real browser, Windows. Remaining steps for you: `setup/PHASE_2_VERIFICATION.md` (browser confirmation of the demo-tier notice and Build line, rollback rehearsal F).
 - **Proxy-chain procedure** against a real deployment: not run (ADR-0011, KI-09).
 - Neo4j, Supabase, Redis, xAI: no such code or accounts exist yet.
+
+## TE-044 - Phase 4 start: snapshot and baseline verification (builder, 2026-12-13)
+- **Snapshot:** `codebase-archaeology-engine_phase3_approved.zip`, SHA-256 `49ec70daf76c6e83fc5b8b6d63da2dc11f6299ca688f96a26ce5c0703f3d6b67`: all 186 files matched `SNAPSHOT_MANIFEST.sha256`; no unsafe paths, symlinks or `.git`.
+- **Cross-check:** a read-only download of the public repository showed the ZIP equal to `main`, differing from `b0f3146` only in documentation and the manifest.
+- **Static baseline before any change:** `verify_phase0.py` 20/20; ruff check, ruff format check and mypy (53 files) clean.
+- Closes KI-17.
+
+## TE-045 - Phase 4 builder checks; tests NOT RUN (builder, 2026-12-14, D-043)
+- **Run, passing:** `ruff check`, `ruff format --check`, `mypy` (strict, 67 source files); `verify_phase0.py`; `snapshot.py verify` on the delivered folder.
+- **Run, passing (permitted by D-047), PostgreSQL 16.x, throwaway cluster, UTF-8, with a `cae_app` role present so the grant block executed:** `alembic upgrade head` from empty; `alembic check` (no drift); `downgrade base`; `upgrade 0001`, one `users` row inserted by hand, `upgrade head`, `check`; `downgrade 0001` and `upgrade head`.
+- A first attempt failed because the builder had created the cluster with `SQL_ASCII` encoding; it was recreated as UTF-8. No code change.
+- **Also:** two ledger queries were compiled to SQL (no database) to confirm `FOR NO KEY UPDATE` and the refund subquery.
+- **NOT RUN:** every test suite (backend and frontend), `sql/runtime_role.sql`, the use cases against a database, Python 3.13, PostgreSQL 17, Docker, CI, the Deploy workflow, anything live. Frontend code is unchanged and its checks were not run.

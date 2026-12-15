@@ -1,4 +1,4 @@
-# Module map (Phase 3)
+# Module map (Phase 4)
 
 Only modules that exist are listed. Directories from Document 02 sections 3.2 and 4.2 (`domain/`, `integrations/`, `analysis/`, `workers/`, most `features/`) are created in the phase that needs them, not before.
 
@@ -12,8 +12,8 @@ Only modules that exist are listed. Directories from Document 02 sections 3.2 an
 | `app/config/` | `Settings` (pydantic-settings): typed, validated, immutable, `CAE_*` environment. The only code that reads the environment | nothing in `app`, no Flask |
 | `app/observability/` | JSON/console log formatters, correlation-ID ContextVar, readiness registry | nothing in `app` except `version`, no Flask |
 | `app/auth/` | Verifies Supabase access tokens: `tokens.py`, `jwks.py` (cached public keys), `identity.py` | nothing in `app`, no Flask |
-| `app/persistence/` | SQLAlchemy engine and sessions, models (schema `app`), account queries | nothing in `app`, no Flask |
-| `app/application/` | Use cases: account resolution, ownership rule, their errors | `auth`, `persistence`, `observability` |
+| `app/persistence/` | SQLAlchemy engine and sessions; `models.py` (every table, schema `app`); queries in `users.py` (with the account lock), `analyses.py`, `ledger.py`, `cleanup.py` | nothing in `app`, no Flask |
+| `app/application/` | Use cases: `accounts.py`, `ownership.py`, `analyses.py` (submit, retry, read), `quota.py` (spend and refund), `deletion.py`; `errors.py`, `store.py`. Not yet reachable over HTTP | `auth`, `persistence`, `observability` |
 | `app/api/auth.py` | `@require_account`: bearer token to account | `api`, `application`, `auth` |
 | `migrations/`, `alembic.ini`, `sql/` | Schema migrations (release step) and the runtime database role | `config`, `persistence` |
 | `app/api/context.py` | Typed accessors for objects attached to the Flask app | `config`, `observability`, `auth`, `application` |

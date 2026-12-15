@@ -2,7 +2,7 @@
 
 Authority: decisions here are hierarchy level 1 (Document 08 section 2). They refine, narrow, defer or complete the specification without editing it; the section-by-section mapping is in `tracking/SPEC_AMENDMENTS.md`.
 
-Updated 2026-12-12 (Phase 3 approved: D-045; P-019 decided: D-046). Earlier update: 2026-12-11 (D-043, D-044). Earlier update: 2026-12-07 (Phase 2: D-029 to D-040). Earlier update: 2026-12-01 (Phase 0 approval). Numbering note: your 2026-12-01 message used P-003 to P-006 for some items; I record each decision by its content below. Your "P-006 remote repository" is D-008; my earlier "P-006 hosting cost" is answered by D-015.
+Updated 2026-12-14 (Phase 4 authorized and implemented: D-047, D-048). Earlier: Phase 3 approved: D-045; P-019 decided: D-046). Earlier update: 2026-12-11 (D-043, D-044). Earlier update: 2026-12-07 (Phase 2: D-029 to D-040). Earlier update: 2026-12-01 (Phase 0 approval). Numbering note: your 2026-12-01 message used P-003 to P-006 for some items; I record each decision by its content below. Your "P-006 remote repository" is D-008; my earlier "P-006 hosting cost" is answered by D-015.
 
 ## Decisions made by the user
 
@@ -54,9 +54,12 @@ Updated 2026-12-12 (Phase 3 approved: D-045; P-019 decided: D-046). Earlier upda
 | D-044 | 2026-12-11 | Delegated Phase 3 choices: local JWKS verification (asymmetric only), Google and GitHub only, `@supabase/auth-js` with PKCE, `app` schema with a least-privilege `cae_app` role, migrations inside the Deploy workflow, a build-time Content-Security-Policy (closes the gap in KI-08, pending your browser check). | Builder (Doc 08 s10, delegated) | ADR-0013 |
 | D-045 | 2026-12-12 | **Phase 3 is approved.** You ran the checks yourself: backend pytest with PostgreSQL on port 54329, frontend Vitest, type checks, lint, format, `verify_phase0.py` 20/20, the API refusals, and local Google and GitHub sign-in, sign-out, cancel and suspension. You created the `cae_app` role in Supabase, set the Render and GitHub `production` values, pushed (commit `b0f3146`, with your `caplog` fix to one test), CI passed including the PostgreSQL job, and the Deploy workflow migrated the database before the API deploy. Live: smoke test 16/16, `/status` Ready with `auth_keys` and `database` ok, Google and GitHub sign-in work on the live site, no Content-Security-Policy errors on `/`, `/status` and `/account`. | User message | TE-043, ROADMAP_TRACKER, 09 |
 | D-046 | 2026-12-12 | **P-019 decided: deleting an account must delete both the `app.users` record and the Supabase Auth identity.** The feature is not built yet. It needs a Supabase secret key on the server, so when it is built an ADR must design where that key lives and what it may do, and you approve that before it is added. Until then, removal is manual (`setup/PHASE_3_SETUP.md` section 12). Closes P-019. | User message | ADR-0006, ADR-0013, KI-19 |
+| D-047 | 2026-12-13 | **Phase 4 authorized and its plan approved:** (1) one repository record per user, no shared access table; (2) a retry after a platform failure is a new run linked to the failed one; (3) at most 4 user-caused refunds per 24 hours, configurable; (4) no new endpoints, and the frontend type-generation decision (KI-03) moves to Phase 5; (5) the builder may run `alembic upgrade`, `check` and `downgrade` against a throwaway PostgreSQL in its sandbox, with all test suites left to you. | User messages | ADR-0014, AM-11 |
+| D-048 | 2026-12-14 | Delegated Phase 4 choices: `varchar` plus `check` for statuses; account row lock `FOR NO KEY UPDATE` with 3 s lock and 10 s statement timeouts; quota tiers as `CAE_QUOTA_TIERS` JSON; deletion refused while a job is active; runtime-role grants limited to what Phase 4 code does; ruff rule S608 disabled for three test files that build SQL from their own constants; the runtime-role guard test now inspects each grant's privilege list (a column is named `deleted_at`). | Builder (Doc 08 s10, delegated) | ADR-0014 |
+
 ## Decisions pending from the user
 
-None are needed to start Phase 1. The items below are not needed until their phase; they are listed so nothing is lost.
+None are needed for the current phase. The items below are not needed until their phase; they are listed so nothing is lost.
 
 | ID | Decision | Needed by | Recommendation / status |
 |---|---|---|---|

@@ -17,6 +17,7 @@
 | `tracking/KNOWN_ISSUES.md` | Known defects and limitations. |
 | `tracking/phase-reports/` | One report per phase in the Document 08 section 11 format. |
 | `MODULE_MAP.md` | Where code lives, the allowed import directions (enforced by a test), request lifecycle. |
+| `setup/PHASE_4_VERIFICATION.md` | How to verify Phase 4 (tests, migration, deploy). |
 | `setup/PHASE_3_SETUP.md`, `setup/PHASE_3_VERIFICATION.md` | Provider and database setup, and how to verify Phase 3. |
 | `setup/PHASE_1_VERIFICATION.md` | Step-by-step Windows verification of Phase 1 with expected output. |
 | `setup/WORKSPACE_CAPABILITIES.md` | What the AI builder's working environment can and cannot do (verified). |

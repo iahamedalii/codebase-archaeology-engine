@@ -184,8 +184,14 @@ def test_the_runtime_database_role_cannot_change_the_schema() -> None:
     sql = (ROOT / "backend" / "sql" / "runtime_role.sql").read_text(encoding="utf-8")
     statements = "\n".join(line for line in sql.splitlines() if not line.startswith("--")).lower()
     assert "grant select, insert, update on app.users to cae_app" in statements
-    for forbidden in ("delete", "all privileges", "grant all", "superuser", "create on schema"):
+    for forbidden in ("all privileges", "grant all", "superuser", "create on schema"):
         assert forbidden not in statements
+    # Look at the privilege list of each grant: a column such as deleted_at may be named after it.
+    granted = re.findall(r"\bgrant\s+(.*?)\s+on\s", statements, flags=re.DOTALL)
+    assert granted
+    for privileges in granted:
+        words = set(re.findall(r"[a-z]+", re.sub(r"\(.*?\)", "", privileges)))
+        assert words <= {"select", "insert", "update", "usage"}, privileges
 
 
 # --- CI ----------------------------------------------------------------------------------

@@ -11,7 +11,7 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | FR-02, NFR-03 | AM-02 (ADR-0004) | Job lifecycle, core analysis status and graph-projection status are separate; degraded state defined |
 | FR-04, FR-11, FR-13 | AM-01 (ADR-0003) | Capped snippets persisted, no whole files; search covers metadata and snippets; AI context from persisted analysis and snippets |
 | FR-16, AC-17 | AM-03 (ADR-0005) | Anonymous full analysis deferred; registration required to analyze |
-| FR-19 | AM-03 (ADR-0005) | Default two new analyses per rolling 24 hours for registered free users, configurable; outcome-based accounting rules approved (D-022) |
+| FR-19 | IN PROGRESS | P4 part: quota ledger, atomic reservation, refunds and cap; tests written, NOT RUN by the builder (TE-045). No endpoint yet |
 | FR-18, FR-20, NFR-06 | AM-04 (ADR-0006) | Retention, deletion cascade, disconnect keeps analyses |
 | FR-01, FR-20 | AM-05 | Installation ownership validation mandatory |
 | NFR-13 | AM-06, AM-10 | Topology is a target; Phase 2 hosting is Cloudflare (frontend) and Render Free (API, temporary); paid services need explicit approval (D-029) |
@@ -24,7 +24,7 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | ID | Requirement | Phase(s) | Verification approach / note | Status | Evidence |
 |---|---|---|---|---|---|
 | FR-01 | Repository submission and validation | P4, P6, P9 | API validation + SSRF tests (P6); form UX (P9) | NOT STARTED | - |
-| FR-02 | Analysis job lifecycle | P4, P5, P9 | Job-state tests (P5); UI status (P9) [AM-02] | NOT STARTED | - |
+| FR-02 | Analysis job lifecycle | P4, P5, P9 | Job-state tests (P5); UI status (P9) [AM-02] | IN PROGRESS | P4 part: job, attempt and dispatch records and their constraints; tests written, NOT RUN by the builder (TE-045). Lifecycle itself is P5 |
 | FR-03 | Repository intelligence overview | P7, P8, P9 | Overview backed by computed data only | NOT STARTED | - |
 | FR-04 | Repository structure exploration | P6, P9 | Inventory (P6); tree/detail UI (P9) [AM-01: excerpts only] | NOT STARTED | - |
 | FR-05 | Symbol intelligence | P7, P8, P10 | Fixtures with expected symbols | NOT STARTED | - |
@@ -37,10 +37,10 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | FR-12 | Architecture visualization | P10, P11 | Bounded graph + list alternative | NOT STARTED | - |
 | FR-13 | Repository-scoped AI assistant | P12 | Evaluation set; injection tests [AM-01] | NOT STARTED | - |
 | FR-14 | Authentication | P3 | Login/logout/expiry tests | USER-VERIFIED (2026-12-12, D-045) | ADR-0013; TE-043 (local and live, Google and GitHub) |
-| FR-15 | Authorization and resource ownership | P3, P4, every phase, P13 | Cross-user tests per resource | IN PROGRESS | P3 part USER-VERIFIED (TE-043): token boundary, own-account isolation, suspension, ownership rule; owned resources and their cross-user tests begin in P4 |
+| FR-15 | Authorization and resource ownership | P3, P4, every phase, P13 | Cross-user tests per resource | IN PROGRESS | P3 part USER-VERIFIED (TE-043). P4 part: analysis ownership and cross-user denial; tests written, NOT RUN by the builder (TE-045) |
 | FR-16 | Anonymous exploration | P3, P4, P6 | Policy undefined: SI-07 [AM-03: no anonymous analysis or preview, D-021] | DEFERRED (partial) | - |
 | FR-17 | Registered user capabilities | P3, P6, P9, P12 | Per-feature authz tests | NOT STARTED | - |
-| FR-18 | Saved analyses and analysis versions | P4, P8, P9 | Reopen does not re-run; comparison scope SI-09 [AM-02, AM-04] | NOT STARTED | - |
+| FR-18 | Saved analyses and analysis versions | P4, P8, P9 | Reopen does not re-run; comparison scope SI-09 [AM-02, AM-04] | IN PROGRESS | P4 part: runs are versioned and never overwritten; tests written, NOT RUN by the builder (TE-045) |
 | FR-19 | Quotas and abuse controls | P4, P5, P6, P12 | Concurrency tests; policy SI-07 [AM-03: 2 per rolling 24h default, configurable; accounting approved, D-022] | NOT STARTED | - |
 | FR-20 | User settings and integrations | P3, P6 | Installation status/revocation tests [AM-04, AM-05] | NOT STARTED | - |
 | FR-21 | Error, limitation and status communication | P1, P9, every phase | Error envelope; coverage/limitation display | IN PROGRESS | P1 part (error envelope, safe messages) VERIFIED in sandbox: TE-014, TE-015; limitation/coverage display still pending (P9) |
@@ -52,7 +52,7 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | NFR-01 | Modular maintainability | P1 onward | Module-boundary review each phase | IN PROGRESS | P1 part: module map + import-boundary test VERIFIED: TE-014 |
 | NFR-02 | Integration consistency | Every phase gate | Vertical-slice integration checks | IN PROGRESS | P1 part: frontend client checked against the OpenAPI contract, VERIFIED: TE-014, TE-015, TE-017 |
 | NFR-03 | Reliability and recovery | P5, P8, P13 | Crash/recovery/cancel tests [AM-02] | NOT STARTED | - |
-| NFR-04 | Reproducibility | P4, P6, P8 | Commit/engine/config recorded per run | NOT STARTED | - |
+| NFR-04 | Reproducibility | P4, P6, P8 | Commit/engine/config recorded per run | IN PROGRESS | P4 part: commit, engine and configuration version recorded per run (schema); tests written, NOT RUN by the builder (TE-045) |
 | NFR-05 | Security | Every phase, P13 | Security tests; secret scan | IN PROGRESS | P2 part: CORS exact-origin policy, forwarded headers untrusted by default, baseline security headers, secrets only in the GitHub Environment, secret scan extended to deploy hooks (TE-023, TE-025, TE-028); authn/authz, SSRF, injection and the rest pending P3: token verification, least-privilege database role, secret-key build guard and CSP USER-VERIFIED (TE-043).|
 | NFR-06 | Privacy | P6, P8, P12, P13 | Policy decisions SI-05, SI-08 [AM-01, AM-04] | NOT STARTED | - |
 | NFR-07 | Performance and resource management | P6, P7, P10, P13 | Configurable limits + resource tests | NOT STARTED | - |
@@ -84,8 +84,8 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | AC-14 | Graph visualization interactive and connected to persisted data | P10 | NOT STARTED | - |
 | AC-15 | AI assistant grounded, permissioned, injection-protected, with evidence references | P12 | NOT STARTED | - |
 | AC-16 | Authentication, authorization and cross-user protection verified | P3, P13 | IN PROGRESS | P3 part USER-VERIFIED (TE-043); the full criterion needs the P4+ resources and P13 |
-| AC-17 | Anonymous and registered limits and capabilities enforced [read per AM-03: anonymous users cannot analyze; registered limits enforced] | P4, P5, P6, P13 | NOT STARTED | - |
-| AC-18 | Analysis versions, commit identity and configuration metadata preserved | P4, P8 | NOT STARTED | - |
+| AC-17 | Anonymous and registered limits and capabilities enforced [read per AM-03: anonymous users cannot analyze; registered limits enforced] | P4, P5, P6, P13 | IN PROGRESS | P4 part: registered limits in the ledger; tests written, NOT RUN by the builder (TE-045) |
+| AC-18 | Analysis versions, commit identity and configuration metadata preserved | P4, P8 | IN PROGRESS | P4 part: run identity, commit and configuration columns; tests written, NOT RUN by the builder (TE-045) |
 | AC-19 | Relevant test levels implemented and executed; failures reported honestly | Every phase, P13 | NOT STARTED | - |
 | AC-20 | Deployment operational for the defined target environment | P2, P14 | NOT STARTED | - |
 | AC-21 | Documentation sufficient to run and maintain the project | Every phase, P14 | NOT STARTED | - |

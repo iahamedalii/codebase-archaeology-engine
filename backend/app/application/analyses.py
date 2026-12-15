@@ -1,0 +1,343 @@
+"""Asking for an analysis, and reading back the ones that are yours.
+
+A submission writes the quota reservation, the run, its job and the dispatch record in one
+transaction: all of them or none. Nothing is queued yet; Phase 5 adds the dispatcher and worker.
+"""
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from uuid import UUID, uuid4
+
+from sqlalchemy.orm import Session
+
+from app.application.accounts import Account
+from app.application.errors import (
+    AccountSuspendedError,
+    IdempotencyConflictError,
+    InvalidRequestError,
+    ResourceNotFoundError,
+    RetryNotAllowedError,
+)
+from app.application.ownership import ensure_owner
+from app.application.quota import QuotaService
+from app.application.store import store_errors
+from app.persistence import analyses, ledger
+from app.persistence.database import Database
+from app.persistence.models import (
+    CORE_FAILED,
+    JOB_KIND_ANALYSIS,
+    REASON_NEW_ANALYSIS,
+    REASON_PLATFORM_FAILURE,
+    REASON_REANALYSIS,
+    REASON_RETRY,
+    REVISION_TYPES,
+    STATUS_ACTIVE,
+    AnalysisRun,
+    DispatchOutbox,
+    Job,
+    RepositorySource,
+    User,
+)
+from app.persistence.users import lock_by_id
+
+HOST = "github.com"
+# Bumped when the meaning of a run's stored configuration changes. No options exist yet.
+CONFIG_VERSION = 1
+MAX_LISTED_RUNS = 100
+
+_OWNER = re.compile(r"[A-Za-z0-9._-]{1,39}")
+_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
+_COMMIT = re.compile(r"[0-9a-f]{7,64}")
+_IDEMPOTENCY_KEY = re.compile(r"[A-Za-z0-9_-]{8,128}")
+
+
+@dataclass(frozen=True)
+class RepositoryRef:
+    """A repository by name. Turning a URL into this safely is Phase 6."""
+
+    owner: str
+    name: str
+
+    def __post_init__(self) -> None:
+        dots = (".", "..")
+        if (
+            not _OWNER.fullmatch(self.owner)
+            or not _NAME.fullmatch(self.name)
+            or self.owner in dots
+            or self.name in dots
+        ):
+            raise InvalidRequestError("that is not a repository owner and name")
+
+    @property
+    def key(self) -> str:
+        return f"{self.owner}/{self.name}".lower()
+
+
+@dataclass(frozen=True)
+class Revision:
+    type: str = "default_branch"
+    name: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.type not in REVISION_TYPES:
+            raise InvalidRequestError("unknown revision type")
+        if self.type == "default_branch":
+            if self.name is not None:
+                raise InvalidRequestError("the default branch takes no name")
+        elif self.type == "commit":
+            if self.name is None or not _COMMIT.fullmatch(self.name):
+                raise InvalidRequestError("a commit is 7 to 64 lower-case hexadecimal characters")
+        elif (
+            not self.name
+            or len(self.name) > 255
+            or self.name.startswith("-")  # must never be read as an option by git
+            or not self.name.isprintable()
+            or any(character.isspace() for character in self.name)
+        ):
+            raise InvalidRequestError("that is not a valid branch or tag name")
+
+
+class SubmissionOutcome(StrEnum):
+    CREATED = "created"  # one unit of quota was spent
+    REPLAYED = "replayed"  # the same idempotency key as an earlier request
+    ALREADY_ACTIVE = "already_active"  # an identical request is waiting or running
+    ALREADY_COMPLETED = "already_completed"  # open it, or ask again with reanalyze
+
+
+@dataclass(frozen=True)
+class Submission:
+    outcome: SubmissionOutcome
+    run_id: UUID
+
+
+@dataclass(frozen=True)
+class RunSummary:
+    id: UUID
+    source_id: UUID
+    revision_type: str
+    revision_name: str | None
+    resolved_commit: str | None
+    engine_version: str
+    core_status: str
+    retry_of_run_id: UUID | None
+    created_at: datetime
+
+
+class AnalysisService:
+    def __init__(self, database: Database, quota: QuotaService, *, engine_version: str) -> None:
+        self._database = database
+        self._quota = quota
+        self._engine_version = engine_version
+
+    def submit(
+        self,
+        account: Account,
+        repository: RepositoryRef,
+        revision: Revision | None = None,
+        *,
+        idempotency_key: str | None = None,
+        reanalyze: bool = False,
+    ) -> Submission:
+        revision = revision or Revision()
+        _check_key(idempotency_key)
+        fingerprint = _digest("submit", repository.key, revision.type, revision.name, reanalyze)
+        request_key = self._request_key(repository.key, revision, CONFIG_VERSION)
+        with store_errors(), self._database.transaction() as session:
+            user = _lock_active(session, account)
+            if idempotency_key is not None:
+                replay = _replay(session, user.id, idempotency_key, fingerprint)
+                if replay is not None:
+                    return replay
+
+            source = analyses.find_live_source(
+                session, owner_id=user.id, host=HOST, full_name_key=repository.key
+            )
+            completed = None
+            if source is None:
+                source = RepositorySource(
+                    owner_id=user.id,
+                    host=HOST,
+                    owner_name=repository.owner,
+                    repo_name=repository.name,
+                    full_name_key=repository.key,
+                )
+                analyses.insert(session, source)
+            else:
+                active = analyses.find_active_run(
+                    session, owner_id=user.id, request_key=request_key
+                )
+                if active is not None:
+                    return Submission(SubmissionOutcome.ALREADY_ACTIVE, active.id)
+                completed = analyses.find_completed_run(
+                    session, owner_id=user.id, request_key=request_key
+                )
+                if completed is not None and not reanalyze:
+                    return Submission(SubmissionOutcome.ALREADY_COMPLETED, completed.id)
+
+            run = AnalysisRun(
+                id=uuid4(),
+                owner_id=user.id,
+                source_id=source.id,
+                revision_type=revision.type,
+                revision_name=revision.name,
+                engine_version=self._engine_version,
+                config_version=CONFIG_VERSION,
+                config={},
+                request_key=request_key,
+            )
+            reason = REASON_NEW_ANALYSIS if completed is None else REASON_REANALYSIS
+            self._create(session, user, run, reason, idempotency_key, fingerprint)
+            return Submission(SubmissionOutcome.CREATED, run.id)
+
+    def retry(
+        self, account: Account, run_id: UUID, *, idempotency_key: str | None = None
+    ) -> Submission:
+        """A new run that repeats one the platform failed. The failed run stays as it is."""
+        _check_key(idempotency_key)
+        fingerprint = _digest("retry", str(run_id))
+        with store_errors(), self._database.transaction() as session:
+            user = _lock_active(session, account)
+            if idempotency_key is not None:
+                replay = _replay(session, user.id, idempotency_key, fingerprint)
+                if replay is not None:
+                    return replay
+
+            failed = _owned_run(session, account, run_id)
+            source = analyses.find_source(session, failed.source_id)
+            if source is None:
+                raise ResourceNotFoundError
+            # The retry runs on today's engine, so its key is worked out again.
+            request_key = self._request_key(
+                source.full_name_key,
+                Revision(failed.revision_type, failed.revision_name),
+                failed.config_version,
+            )
+            active = analyses.find_active_run(session, owner_id=user.id, request_key=request_key)
+            if active is not None:
+                return Submission(SubmissionOutcome.ALREADY_ACTIVE, active.id)
+            reservation = ledger.find_reservation_for_run(session, failed.id)
+            refund = None if reservation is None else ledger.find_refund_of(session, reservation.id)
+            if (
+                failed.core_status != CORE_FAILED
+                or refund is None
+                or refund.reason != REASON_PLATFORM_FAILURE
+                or analyses.find_retry_of(session, failed.id) is not None
+            ):
+                raise RetryNotAllowedError
+
+            run = AnalysisRun(
+                id=uuid4(),
+                owner_id=user.id,
+                source_id=failed.source_id,
+                retry_of_run_id=failed.id,
+                revision_type=failed.revision_type,
+                revision_name=failed.revision_name,
+                engine_version=self._engine_version,
+                config_version=failed.config_version,
+                config=failed.config,
+                request_key=request_key,
+            )
+            self._create(session, user, run, REASON_RETRY, idempotency_key, fingerprint)
+            return Submission(SubmissionOutcome.CREATED, run.id)
+
+    def get_run(self, account: Account, run_id: UUID) -> RunSummary:
+        with store_errors(), self._database.transaction() as session:
+            return _summary(_owned_run(session, account, run_id))
+
+    def list_runs(self, account: Account, *, limit: int = 50) -> list[RunSummary]:
+        bounded = max(1, min(limit, MAX_LISTED_RUNS))
+        with store_errors(), self._database.transaction() as session:
+            rows = analyses.list_runs(session, owner_id=account.id, limit=bounded)
+            return [_summary(row) for row in rows]
+
+    def _request_key(self, repository_key: str, revision: Revision, config_version: int) -> str:
+        """Two requests with the same key would produce the same analysis."""
+        return _digest(
+            "request",
+            repository_key,
+            revision.type,
+            revision.name,
+            self._engine_version,
+            config_version,
+        )
+
+    def _create(
+        self,
+        session: Session,
+        user: User,
+        run: AnalysisRun,
+        reason: str,
+        idempotency_key: str | None,
+        fingerprint: str,
+    ) -> None:
+        reservation = self._quota.reserve(
+            session,
+            user,
+            run_id=run.id,
+            reason=reason,
+            idempotency_key=idempotency_key,
+            fingerprint=fingerprint,
+        )
+        run.reservation_id = reservation.id
+        analyses.insert(session, run)
+        job = Job(id=uuid4(), run_id=run.id, kind=JOB_KIND_ANALYSIS)
+        analyses.insert(session, job)
+        analyses.insert(session, DispatchOutbox(job_id=job.id))
+
+
+def _check_key(key: str | None) -> None:
+    if key is not None and not _IDEMPOTENCY_KEY.fullmatch(key):
+        raise InvalidRequestError("an idempotency key is 8 to 128 letters, digits, '-' or '_'")
+
+
+def _digest(*parts: object) -> str:
+    # JSON keeps the parts apart, so different requests cannot run together into one string.
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
+
+
+def _lock_active(session: Session, account: Account) -> User:
+    """Lock the account for this transaction and re-check it may still start work."""
+    user = lock_by_id(session, account.id)
+    if user is None:
+        raise ResourceNotFoundError
+    if user.status != STATUS_ACTIVE:
+        raise AccountSuspendedError
+    return user
+
+
+def _replay(session: Session, user_id: UUID, key: str, fingerprint: str) -> Submission | None:
+    entry = ledger.find_reservation_by_key(session, user_id, key)
+    if entry is None:
+        return None
+    if entry.request_fingerprint != fingerprint:
+        raise IdempotencyConflictError
+    run = analyses.find_run(session, entry.run_id)
+    if run is None:  # deleted since: the key stays spent and never charges again
+        raise ResourceNotFoundError
+    return Submission(SubmissionOutcome.REPLAYED, run.id)
+
+
+def _owned_run(session: Session, account: Account, run_id: UUID) -> AnalysisRun:
+    run = analyses.find_run(session, run_id)
+    if run is None:
+        raise ResourceNotFoundError
+    ensure_owner(account, run.owner_id)
+    return run
+
+
+def _summary(run: AnalysisRun) -> RunSummary:
+    return RunSummary(
+        id=run.id,
+        source_id=run.source_id,
+        revision_type=run.revision_type,
+        revision_name=run.revision_name,
+        resolved_commit=run.resolved_commit,
+        engine_version=run.engine_version,
+        core_status=run.core_status,
+        retry_of_run_id=run.retry_of_run_id,
+        created_at=run.created_at,
+    )
