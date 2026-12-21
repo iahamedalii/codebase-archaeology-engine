@@ -1,8 +1,8 @@
 # Roadmap tracker
 
-Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-14 (Phase 4 implemented, awaiting your verification).
+Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-17 (Phase 4 approved; Phase 5 implemented; round-1 fixes delivered, awaiting re-verification).
 
-**Current phase: 4 (PostgreSQL data foundations), implemented and awaiting your verification.** Phases 0 to 3 are approved. Approved: Phase 0 on 2026-12-01 (D-025), Phase 1 on 2026-12-04 (D-035), Phase 2 on 2026-12-10 (D-041), Phase 3 on 2026-12-12 (D-045). Phase 5 is not authorized.
+**Current phase: 5 (background jobs and worker lifecycle), implemented and awaiting your verification.** Phases 0 to 4 are approved (Phase 4 on 2026-12-15, D-049). Phase 6 is not authorized; its handoff is in `handoffs/`.
 
 | Phase | Name | Status |
 |---|---|---|
@@ -10,8 +10,8 @@ Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Ro
 | 1 | Local skeleton and reproducibility | APPROVED (2026-12-04, D-035) |
 | 2 | Early deployment and CI/CD groundwork | APPROVED (2026-12-10, D-041) |
 | 3 | Authentication and account boundary | APPROVED (2026-12-12, D-045) |
-| 4 | PostgreSQL data foundations | AWAITING VERIFICATION |
-| 5 | Background jobs and worker lifecycle | NOT STARTED |
+| 4 | PostgreSQL data foundations | APPROVED (2026-12-15, D-049) |
+| 5 | Background jobs and worker lifecycle | AWAITING VERIFICATION |
 | 6 | Repository acquisition | NOT STARTED |
 | 7 | Analysis engine foundations | NOT STARTED |
 | 8 | Persisted analysis and graph projection | NOT STARTED |
@@ -141,11 +141,22 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 **Status: AWAITING VERIFICATION.** Authorized 2026-12-13 (D-047).
 
 ## Phase 5 - Background jobs and worker lifecycle
-Handoff prepared: `handoffs/PHASE_5_HANDOFF.md`. **Not authorized.**
+**Status: implemented (2026-12-17), awaiting your verification.** Plan and decisions: D-049 to D-056, ADR-0015, AM-12. Report: `phase-reports/PHASE_5_REPORT.md`. Guide: `setup/PHASE_5_VERIFICATION.md`.
 **Scope:** Redis/RQ, separate worker, durable job state, outbox/dispatch recovery, idempotent claim, status endpoint, cancel/retry/timeout/graceful shutdown.
 **Gate:** job queued/claimed/completed/failed/cancelled/duplicate-delivered/worker-crashed/recovered; user runs API and worker separately.
-**Approved decisions to honor:** ADR-0004 graph repair job (free of quota); ADR-0005 refund/charge rules per job outcome and concurrency limits; ADR-0006 cleanup jobs and sweeper.
-**Watch:** SI-13 (worker hosting cost), SI-15 (Redis free-tier limits).
+
+| Item | State |
+|---|---|
+| Migration `0003` (`jobs.not_before`, API and `cae_worker` grants) | Implemented; applied and rolled back on PostgreSQL 16 by the builder |
+| Lifecycle (claim, stages, heartbeat, finish, retry with backoff, release, recover, orphan cancel) | Implemented; manual smoke passed; tests written, **NOT RUN** |
+| Dispatch (outbox publish, stale redelivery), RQ transport (JSON), Redis rate limiter | Implemented; tests written, NOT RUN |
+| Worker process (`python -m app.workers`), supervisor, graceful stop, Windows `SimpleWorker` | Implemented; Linux smoke passed; Windows NOT RUN |
+| Cleanup executor (Postgres, Redis, workspace; Neo4j waits for Phase 8) | Implemented; tests written, NOT RUN |
+| Endpoints (jobs, cancel, analyses, retry, delete, usage), OpenAPI 0.2.0 | Implemented; contract test updated, NOT RUN |
+| Frontend client, parsers, polling logic and hook (no pages) | Implemented; typecheck, lint, build pass; tests NOT RUN |
+| Compose `redis` and `worker`, `dev.py worker/redis/rehearse`, CI Redis service | Implemented; Docker and CI NOT RUN |
+| Hosted worker and Redis | **Deferred to Phase 6 gate (D-050)** |
+**Open:** KI-27 to KI-34; proxy chain before Phase 6 submission (D-053).
 
 ## Phase 6 - Repository acquisition
 **Scope:** public URL acquisition, GitHub App install flow and repository picker, revision resolution, bounded clone/history, temp workspace, inventory/exclusions, submodule/LFS detection, SSRF defenses, cleanup.

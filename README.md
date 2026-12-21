@@ -8,7 +8,7 @@ It is a portfolio and learning project. It is an exploration tool: it does not m
 
 ## Current status
 
-**Phases 0 to 3 are approved; Phase 4 is implemented and awaiting verification.** The application has a deployed skeleton, Google and GitHub sign-in through Supabase Auth, server-side token verification, `GET /api/v1/users/me` and an account page. Phase 4 adds the PostgreSQL model for repositories, analyses, jobs, an analysis quota and deletion, not yet exposed over HTTP. **There is no repository analysis, repository access, queue or AI yet.** Signing in does not grant access to any repository. See the [Phase 4 report](docs/tracking/phase-reports/PHASE_4_REPORT.md), [how to verify it](docs/setup/PHASE_4_VERIFICATION.md) and the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md).
+**Phases 0 to 4 are approved; Phase 5 is implemented and awaiting verification.** The application has a deployed skeleton, Google and GitHub sign-in through Supabase Auth, server-side token verification, `GET /api/v1/users/me` and an account page, and the PostgreSQL model for repositories, analyses, jobs and an analysis quota. Phase 5 adds the job lifecycle: a Redis queue, a separate background worker, retries, cancellation, crash recovery and the endpoints to follow a job. **Nothing analyses a repository yet, nothing runs in production beyond the API, and starting an analysis is switched off outside local development.** Signing in does not grant access to any repository. See the [Phase 5 report](docs/tracking/phase-reports/PHASE_5_REPORT.md), [how to verify it](docs/setup/PHASE_5_VERIFICATION.md) and the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md).
 
 Provider setup: [`docs/setup/PHASE_3_SETUP.md`](docs/setup/PHASE_3_SETUP.md).
 
@@ -63,6 +63,9 @@ python scripts/dev.py doctor     # checks your tool versions
 python scripts/dev.py setup      # creates .venv, installs backend and frontend dependencies from the locks
 python scripts/dev.py db         # local PostgreSQL (needs Docker Desktop)
 python scripts/dev.py migrate    # create or update the tables
+python scripts/dev.py redis      # local Redis (needs Docker Desktop)
+python scripts/dev.py worker     # background worker (needs db and redis)
+python scripts/dev.py rehearse   # development only: submit a rehearsal job and watch it run
 python scripts/dev.py api        # terminal 1: API on http://127.0.0.1:5000
 python scripts/dev.py web        # terminal 2: frontend on http://127.0.0.1:5173
 ```

@@ -15,6 +15,7 @@ from uuid import UUID, uuid4
 from sqlalchemy.orm import Session
 
 from app.application.accounts import Account
+from app.application.admission import Admission
 from app.application.errors import (
     AccountSuspendedError,
     IdempotencyConflictError,
@@ -25,7 +26,8 @@ from app.application.errors import (
 from app.application.ownership import ensure_owner
 from app.application.quota import QuotaService
 from app.application.store import store_errors
-from app.persistence import analyses, ledger
+from app.observability.context import correlation_id_var
+from app.persistence import analyses, jobs, ledger
 from app.persistence.database import Database
 from app.persistence.models import (
     CORE_FAILED,
@@ -112,6 +114,8 @@ class SubmissionOutcome(StrEnum):
 class Submission:
     outcome: SubmissionOutcome
     run_id: UUID
+    # The run's newest job, so a caller can follow it. Set by the service, always for a stored run.
+    job_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -125,13 +129,30 @@ class RunSummary:
     core_status: str
     retry_of_run_id: UUID | None
     created_at: datetime
+    # The run's newest job: what to poll. Empty only for a run that has none.
+    job_id: UUID | None = None
+    job_state: str | None = None
 
 
 class AnalysisService:
-    def __init__(self, database: Database, quota: QuotaService, *, engine_version: str) -> None:
+    def __init__(
+        self,
+        database: Database,
+        quota: QuotaService,
+        *,
+        engine_version: str,
+        admission: Admission | None = None,
+        job_max_attempts: int | None = None,
+        run_config: dict[str, object] | None = None,
+    ) -> None:
         self._database = database
         self._quota = quota
         self._engine_version = engine_version
+        self._admission = admission
+        self._job_max_attempts = job_max_attempts
+        # Stored on every run this service creates. Empty in production; development marks runs
+        # as rehearsals so the rehearsal handler (and only it) will take them.
+        self._run_config = dict(run_config or {})
 
     def submit(
         self,
@@ -144,6 +165,8 @@ class AnalysisService:
     ) -> Submission:
         revision = revision or Revision()
         _check_key(idempotency_key)
+        if self._admission is not None:
+            self._admission.limit_rate(account.id)
         fingerprint = _digest("submit", repository.key, revision.type, revision.name, reanalyze)
         request_key = self._request_key(repository.key, revision, CONFIG_VERSION)
         with store_errors(), self._database.transaction() as session:
@@ -171,12 +194,12 @@ class AnalysisService:
                     session, owner_id=user.id, request_key=request_key
                 )
                 if active is not None:
-                    return Submission(SubmissionOutcome.ALREADY_ACTIVE, active.id)
+                    return _submission(session, SubmissionOutcome.ALREADY_ACTIVE, active.id)
                 completed = analyses.find_completed_run(
                     session, owner_id=user.id, request_key=request_key
                 )
                 if completed is not None and not reanalyze:
-                    return Submission(SubmissionOutcome.ALREADY_COMPLETED, completed.id)
+                    return _submission(session, SubmissionOutcome.ALREADY_COMPLETED, completed.id)
 
             run = AnalysisRun(
                 id=uuid4(),
@@ -186,18 +209,20 @@ class AnalysisService:
                 revision_name=revision.name,
                 engine_version=self._engine_version,
                 config_version=CONFIG_VERSION,
-                config={},
+                config=dict(self._run_config),
                 request_key=request_key,
             )
             reason = REASON_NEW_ANALYSIS if completed is None else REASON_REANALYSIS
             self._create(session, user, run, reason, idempotency_key, fingerprint)
-            return Submission(SubmissionOutcome.CREATED, run.id)
+            return _submission(session, SubmissionOutcome.CREATED, run.id)
 
     def retry(
         self, account: Account, run_id: UUID, *, idempotency_key: str | None = None
     ) -> Submission:
         """A new run that repeats one the platform failed. The failed run stays as it is."""
         _check_key(idempotency_key)
+        if self._admission is not None:
+            self._admission.limit_rate(account.id)
         fingerprint = _digest("retry", str(run_id))
         with store_errors(), self._database.transaction() as session:
             user = _lock_active(session, account)
@@ -218,7 +243,7 @@ class AnalysisService:
             )
             active = analyses.find_active_run(session, owner_id=user.id, request_key=request_key)
             if active is not None:
-                return Submission(SubmissionOutcome.ALREADY_ACTIVE, active.id)
+                return _submission(session, SubmissionOutcome.ALREADY_ACTIVE, active.id)
             reservation = ledger.find_reservation_for_run(session, failed.id)
             refund = None if reservation is None else ledger.find_refund_of(session, reservation.id)
             if (
@@ -242,17 +267,19 @@ class AnalysisService:
                 request_key=request_key,
             )
             self._create(session, user, run, REASON_RETRY, idempotency_key, fingerprint)
-            return Submission(SubmissionOutcome.CREATED, run.id)
+            return _submission(session, SubmissionOutcome.CREATED, run.id)
 
     def get_run(self, account: Account, run_id: UUID) -> RunSummary:
         with store_errors(), self._database.transaction() as session:
-            return _summary(_owned_run(session, account, run_id))
+            run = _owned_run(session, account, run_id)
+            return _summary(run, jobs.latest_jobs_by_run(session, [run.id]).get(run.id))
 
     def list_runs(self, account: Account, *, limit: int = 50) -> list[RunSummary]:
         bounded = max(1, min(limit, MAX_LISTED_RUNS))
         with store_errors(), self._database.transaction() as session:
             rows = analyses.list_runs(session, owner_id=account.id, limit=bounded)
-            return [_summary(row) for row in rows]
+            latest = jobs.latest_jobs_by_run(session, [row.id for row in rows])
+            return [_summary(row, latest.get(row.id)) for row in rows]
 
     def _request_key(self, repository_key: str, revision: Revision, config_version: int) -> str:
         """Two requests with the same key would produce the same analysis."""
@@ -274,6 +301,8 @@ class AnalysisService:
         idempotency_key: str | None,
         fingerprint: str,
     ) -> None:
+        if self._admission is not None:
+            self._admission.check_capacity(session, user.id)
         reservation = self._quota.reserve(
             session,
             user,
@@ -284,9 +313,21 @@ class AnalysisService:
         )
         run.reservation_id = reservation.id
         analyses.insert(session, run)
-        job = Job(id=uuid4(), run_id=run.id, kind=JOB_KIND_ANALYSIS)
+        job = Job(
+            id=uuid4(),
+            run_id=run.id,
+            kind=JOB_KIND_ANALYSIS,
+            correlation_id=correlation_id_var.get(),
+        )
+        if self._job_max_attempts is not None:
+            job.max_attempts = self._job_max_attempts
         analyses.insert(session, job)
         analyses.insert(session, DispatchOutbox(job_id=job.id))
+
+
+def _submission(session: Session, outcome: SubmissionOutcome, run_id: UUID) -> Submission:
+    job = jobs.latest_job_of_run(session, run_id)
+    return Submission(outcome, run_id, None if job is None else job.id)
 
 
 def _check_key(key: str | None) -> None:
@@ -318,7 +359,7 @@ def _replay(session: Session, user_id: UUID, key: str, fingerprint: str) -> Subm
     run = analyses.find_run(session, entry.run_id)
     if run is None:  # deleted since: the key stays spent and never charges again
         raise ResourceNotFoundError
-    return Submission(SubmissionOutcome.REPLAYED, run.id)
+    return _submission(session, SubmissionOutcome.REPLAYED, run.id)
 
 
 def _owned_run(session: Session, account: Account, run_id: UUID) -> AnalysisRun:
@@ -329,7 +370,7 @@ def _owned_run(session: Session, account: Account, run_id: UUID) -> AnalysisRun:
     return run
 
 
-def _summary(run: AnalysisRun) -> RunSummary:
+def _summary(run: AnalysisRun, job: Job | None = None) -> RunSummary:
     return RunSummary(
         id=run.id,
         source_id=run.source_id,
@@ -340,4 +381,6 @@ def _summary(run: AnalysisRun) -> RunSummary:
         core_status=run.core_status,
         retry_of_run_id=run.retry_of_run_id,
         created_at=run.created_at,
+        job_id=None if job is None else job.id,
+        job_state=None if job is None else job.state,
     )

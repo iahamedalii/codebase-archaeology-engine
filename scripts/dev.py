@@ -7,6 +7,11 @@
   python scripts/dev.py web      Run the Vite dev server on http://127.0.0.1:5173 (proxies /api).
   python scripts/dev.py db       Start the local PostgreSQL (Docker Compose, port 54329).
   python scripts/dev.py migrate  Apply database migrations to the database in your .env.
+  python scripts/dev.py redis    Start the local Redis (Docker Compose, port 63790).
+  python scripts/dev.py worker   Run the background worker on this machine (needs db and redis).
+  python scripts/dev.py worker-docker  Run the worker in Docker (Linux: real process isolation).
+  python scripts/dev.py rehearse [--outcome ...]  Submit a development-only rehearsal job and
+                                 follow it (a worker must be running).
   python scripts/dev.py check    Run every lint, type, format and test check for both halves.
 
 Run `setup` once; use `api` and `web` in two terminals. Nothing here needs bash.
@@ -27,6 +32,10 @@ VENV = ROOT / ".venv"
 PY_MIN, PY_MAX_EXCL = (3, 12), (3, 14)
 NODE_OK_MAJORS = {22: (22, 13), 24: (24, 0)}  # major -> minimum (major, minor)
 LOCAL_DB_PORT = 54329
+LOCAL_REDIS_PORT = 63790
+# Database 15 is the tests': they empty it. Development uses database 0.
+LOCAL_TEST_REDIS_URL = f"redis://127.0.0.1:{LOCAL_REDIS_PORT}/15"
+LOCAL_REDIS_URL = f"redis://127.0.0.1:{LOCAL_REDIS_PORT}/0"
 LOCAL_TEST_DB_URL = f"postgresql://cae:cae-local-only@127.0.0.1:{LOCAL_DB_PORT}/cae_test"
 
 
@@ -121,16 +130,56 @@ def db() -> None:
     run([docker, "compose", "up", "-d", "--wait", "db"], ROOT)
 
 
+def redis() -> None:
+    docker = shutil.which("docker")
+    if docker is None:
+        sys.exit("Docker not found. Install Docker Desktop, or point CAE_REDIS_URL elsewhere.")
+    run([docker, "compose", "up", "-d", "--wait", "redis"], ROOT)
+
+
+def _local_service_env() -> dict[str, str]:
+    """Defaults that point a development process at the Compose services, unless .env says more."""
+    env = {"CAE_ENV": "development", "CAE_LOG_FORMAT": "console"}
+    if not os.environ.get("CAE_REDIS_URL"):
+        env["CAE_REDIS_URL"] = LOCAL_REDIS_URL
+    return env
+
+
+def worker() -> None:
+    """On Windows RQ cannot fork, so jobs run inside this process (SimpleWorker); in Docker or on
+    Linux and macOS the worker forks a child per job. The job code is the same either way."""
+    py = require_venv()
+    if not local_port_is_up(LOCAL_REDIS_PORT):
+        sys.exit("Redis is not running. Start it with: python scripts/dev.py redis")
+    run([py, "-m", "app.workers"], BACKEND, _local_service_env())
+
+
+def worker_docker() -> None:
+    docker = shutil.which("docker")
+    if docker is None:
+        sys.exit("Docker not found. Install Docker Desktop.")
+    run([docker, "compose", "--profile", "worker", "up", "--build", "worker"], ROOT)
+
+
+def rehearse(arguments: list[str]) -> None:
+    py = require_venv()
+    run([py, "-m", "app.workers.rehearse", *arguments], BACKEND, _local_service_env())
+
+
 def migrate() -> None:
     run([require_venv(), "-m", "alembic", "upgrade", "head"], BACKEND)
 
 
-def local_database_is_up() -> bool:
+def local_port_is_up(port: int) -> bool:
     try:
-        with socket.create_connection(("127.0.0.1", LOCAL_DB_PORT), timeout=1):
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
             return True
     except OSError:
         return False
+
+
+def local_database_is_up() -> bool:
+    return local_port_is_up(LOCAL_DB_PORT)
 
 
 def check() -> None:
@@ -141,6 +190,12 @@ def check() -> None:
             print(f"Database tests will use the local test database on port {LOCAL_DB_PORT}.")
         else:
             print("WARNING: database tests will be SKIPPED. Run `python scripts/dev.py db` first.")
+    if not os.environ.get("CAE_TEST_REDIS_URL"):
+        if local_port_is_up(LOCAL_REDIS_PORT):
+            os.environ["CAE_TEST_REDIS_URL"] = LOCAL_TEST_REDIS_URL
+            print(f"Queue tests will use the local Redis on port {LOCAL_REDIS_PORT} (database 15).")
+        else:
+            print("WARNING: queue tests will be SKIPPED. Run `python scripts/dev.py redis` first.")
     run([py, "-m", "ruff", "check", "."], BACKEND)
     run([py, "-m", "ruff", "format", "--check", "."], BACKEND)
     run([py, "-m", "mypy"], BACKEND)
@@ -152,12 +207,25 @@ def check() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["doctor", "setup", "api", "web", "db", "migrate", "check"])
-    command = parser.parse_args().command
+    parser.add_argument(
+        "command",
+        choices=[
+            "doctor", "setup", "api", "web", "db", "redis", "migrate",
+            "worker", "worker-docker", "rehearse", "check",
+        ],
+    )
+    args, extra = parser.parse_known_args()
+    command = args.command
     if command == "doctor":
         sys.exit(doctor())
+    if command == "rehearse":
+        rehearse(extra)
+        return
+    if extra:
+        parser.error(f"unrecognized arguments: {' '.join(extra)}")
     commands = {"setup": setup, "api": api, "web": web, "check": check}
-    commands |= {"db": db, "migrate": migrate}
+    commands |= {"db": db, "redis": redis, "migrate": migrate}
+    commands |= {"worker": worker, "worker-docker": worker_docker}
     commands[command]()
 
 

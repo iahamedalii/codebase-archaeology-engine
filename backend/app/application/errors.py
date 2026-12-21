@@ -38,3 +38,27 @@ class ResourceBusyError(Exception):
 
 class RetryNotAllowedError(Exception):
     """Only a run that failed because of the platform, and was refunded, can be retried."""
+
+
+class RateLimitedError(Exception):
+    """Too many requests from this account in a short time (not the same as the daily quota)."""
+
+    def __init__(self, *, retry_after: int) -> None:
+        super().__init__("rate limited")
+        self.retry_after = max(1, retry_after)
+
+
+class TooManyActiveRunsError(Exception):
+    """The account already has as many analyses waiting or running as it may."""
+
+    def __init__(self, *, limit: int) -> None:
+        super().__init__("too many active analyses")
+        self.limit = limit
+
+
+class BacklogFullError(Exception):
+    """The platform as a whole has as many analyses waiting as it will take."""
+
+
+class SubmissionUnavailableError(Exception):
+    """Submitting analyses is switched off in this deployment (CAE_ANALYSIS_SUBMISSION_ENABLED)."""

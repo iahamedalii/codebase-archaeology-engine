@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 from flask import Flask
@@ -15,9 +16,14 @@ def _documented() -> set[tuple[str, str]]:
     }
 
 
+def _braces(rule: str) -> str:
+    """Flask writes a path parameter ``<uuid:name>``; OpenAPI writes it ``{name}``."""
+    return re.sub(r"<(?:[a-z]+:)?([a-z_]+)>", r"{\1}", rule)
+
+
 def _implemented(app: Flask) -> set[tuple[str, str]]:
     return {
-        (method, rule.rule)
+        (method, _braces(rule.rule))
         for rule in app.url_map.iter_rules()
         if rule.rule.startswith(PREFIX)
         for method in (rule.methods or set()) - {"HEAD", "OPTIONS"}

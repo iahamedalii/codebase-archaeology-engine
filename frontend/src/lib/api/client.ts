@@ -4,7 +4,15 @@ import type { ErrorBody } from "./types";
 export const DEFAULT_BASE_URL = "/api/v1";
 export const DEFAULT_TIMEOUT_MS = 10_000;
 
+export type HttpMethod = "GET" | "POST" | "DELETE";
+
 export interface RequestOptions {
+  /** Defaults to GET. */
+  method?: HttpMethod;
+  /** Sent as JSON. */
+  body?: unknown;
+  /** Makes repeating a submission safe: the server returns the first outcome (Doc 04 s6.1). */
+  idempotencyKey?: string;
   /** HTTP statuses whose JSON body is a normal result rather than an error (e.g. 503 from /ready). */
   acceptStatuses?: readonly number[];
   /** Sent as a bearer token. Only for endpoints that need the caller's identity. */
@@ -42,8 +50,18 @@ function readErrorBody(payload: unknown): ErrorBody | null {
  * caller's parser) or throws ApiError. Never throws a raw TypeError or SyntaxError.
  */
 export async function apiRequest(path: string, options: RequestOptions = {}): Promise<unknown> {
-  const { acceptStatuses = [], accessToken, signal, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
+  const {
+    acceptStatuses = [],
+    accessToken,
+    body: requestBody,
+    idempotencyKey,
+    method = "GET",
+    signal,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+  } = options;
   const headers: Record<string, string> = { Accept: "application/json" };
+  if (requestBody !== undefined) headers["Content-Type"] = "application/json";
+  if (idempotencyKey !== undefined) headers["Idempotency-Key"] = idempotencyKey;
   if (accessToken !== undefined) headers["Authorization"] = `Bearer ${accessToken}`;
   const controller = new AbortController();
   const state = { timedOut: false };
@@ -59,7 +77,9 @@ export async function apiRequest(path: string, options: RequestOptions = {}): Pr
   let response: Response;
   try {
     response = await fetch(`${baseUrl()}${path}`, {
+      method,
       headers,
+      ...(requestBody !== undefined ? { body: JSON.stringify(requestBody) } : {}),
       signal: controller.signal,
     });
   } catch (cause) {

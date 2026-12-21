@@ -14,6 +14,18 @@ ALLOWED: dict[str, set[str]] = {
     "persistence": set(),
     "application": {"auth", "persistence", "observability"},
     "api": {"config", "observability", "auth", "application"},
+    # Adapters to Redis and the filesystem. They implement interfaces the application defines.
+    "integrations": {"application"},
+    # The worker process: composition roots may reach every layer below them.
+    "workers": {
+        "config",
+        "observability",
+        "auth",
+        "persistence",
+        "application",
+        "integrations",
+        "composition",
+    },
 }
 
 
@@ -52,7 +64,15 @@ def test_only_the_config_package_reads_the_environment() -> None:
 
 
 def test_flask_is_not_imported_by_config_or_observability() -> None:
-    for package in ("config", "observability", "auth", "persistence", "application"):
+    for package in (
+        "config",
+        "observability",
+        "auth",
+        "persistence",
+        "application",
+        "integrations",
+        "workers",
+    ):
         for path in (APP / package).rglob("*.py"):
             text = path.read_text(encoding="utf-8")
             assert "import flask" not in text and "from flask" not in text, path

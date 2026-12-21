@@ -123,46 +123,53 @@ class QuotaService:
         return entry
 
     def refund(self, run_id: UUID, reason: str) -> RefundOutcome:
-        """Return the unit a run spent. For the job system (Phase 5), never for a request: it
-        takes no account, because the caller is the platform reporting what happened to a run.
+        """Return the unit a run spent, in a transaction of its own. See ``refund_within``."""
+        with store_errors(), self._database.transaction() as session:
+            return self.refund_within(session, run_id, reason)
+
+    def refund_within(self, session: Session, run_id: UUID, reason: str) -> RefundOutcome:
+        """Return the unit a run spent, inside the caller's transaction.
+
+        For the job system, never for a request: it takes no account, because the caller is the
+        platform reporting what happened to a run. The job system calls it in the transaction that
+        ends the job, so a run is never final without its refund decision (ADR-0014).
 
         Safe to call again. Platform failures are always refunded; refunds the user caused are
         capped per window.
         """
         if reason not in REFUND_REASONS:
             raise InvalidRequestError("unknown refund reason")
-        with store_errors(), self._database.transaction() as session:
-            reservation = ledger.find_reservation_for_run(session, run_id)
-            if reservation is None:
-                raise ResourceNotFoundError
-            # The lock comes before the checks below, so two refunds cannot both pass them. The
-            # account may be gone by now; its ledger entries are still settled.
-            lock_by_id(session, reservation.user_id)
-            if ledger.find_refund_of(session, reservation.id) is not None:
-                return RefundOutcome.ALREADY_REFUNDED
-            now = ledger.database_now(session)
-            if reason in USER_CAUSED_REFUND_REASONS:
-                policy = self.policy_for(reservation.tier)
-                given = ledger.count_refunds(
-                    session,
-                    reservation.user_id,
-                    reasons=USER_CAUSED_REFUND_REASONS,
-                    after=now - policy.window,
-                )
-                if given >= policy.user_refunds:
-                    return RefundOutcome.CAP_REACHED
-            insert(
+        reservation = ledger.find_reservation_for_run(session, run_id)
+        if reservation is None:
+            raise ResourceNotFoundError
+        # The lock comes before the checks below, so two refunds cannot both pass them. The
+        # account may be gone by now; its ledger entries are still settled.
+        lock_by_id(session, reservation.user_id)
+        if ledger.find_refund_of(session, reservation.id) is not None:
+            return RefundOutcome.ALREADY_REFUNDED
+        now = ledger.database_now(session)
+        if reason in USER_CAUSED_REFUND_REASONS:
+            policy = self.policy_for(reservation.tier)
+            given = ledger.count_refunds(
                 session,
-                UsageEvent(
-                    user_id=reservation.user_id,
-                    kind=KIND_REFUND,
-                    reason=reason,
-                    run_id=run_id,
-                    refunds_id=reservation.id,
-                    tier=reservation.tier,
-                    limit_applied=reservation.limit_applied,
-                    window_seconds=reservation.window_seconds,
-                    created_at=now,
-                ),
+                reservation.user_id,
+                reasons=USER_CAUSED_REFUND_REASONS,
+                after=now - policy.window,
             )
-            return RefundOutcome.REFUNDED
+            if given >= policy.user_refunds:
+                return RefundOutcome.CAP_REACHED
+        insert(
+            session,
+            UsageEvent(
+                user_id=reservation.user_id,
+                kind=KIND_REFUND,
+                reason=reason,
+                run_id=run_id,
+                refunds_id=reservation.id,
+                tier=reservation.tier,
+                limit_applied=reservation.limit_applied,
+                window_seconds=reservation.window_seconds,
+                created_at=now,
+            ),
+        )
+        return RefundOutcome.REFUNDED

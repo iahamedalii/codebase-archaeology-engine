@@ -201,3 +201,19 @@ Current cost: **$0**. Nothing paid may be enabled without your explicit approval
 ## 13. Known limits of this deployment
 
 Sleeps when idle; may restart anytime; ephemeral disk; no Content-Security-Policy yet (KI-08); stale-tab asset behaviour during rollout (KI-10); no monitoring or alerting beyond provider logs; single environment (no staging); the proxy chain is not established (ADR-0011); free-tier terms can change, so re-verify before relying on them.
+
+## 9. The worker and Redis: not deployed yet (Phase 5, D-050)
+
+Nothing here is active. `render.yaml` still contains only the free API, and a guard test keeps it that way, because syncing a Blueprint that contains a worker would create a billed service (D-029). The decision is taken at the start of Phase 6, with measured memory during clone and parse, and needs your approval of any cost.
+
+**Facts checked on 2026-12-15 (provider pages; re-check before deciding):**
+
+| Option | Price and limits |
+|---|---|
+| Render background worker | No free tier. Starter $7/month (512 MB, 0.5 CPU); Standard $25/month (2 GB, 1 CPU). Render renamed instance types to plan ids in August 2026 (`0.5c-512mb`, `1c-2g`): confirm the Blueprint spelling then. |
+| Render Key Value (Redis) free | 25 MB, 50 connections, no persistence, reachable only from services in the same region and workspace: not from your laptop or CI. |
+| Redis Cloud free | 30 MB, 30 connections, about 100 operations per second, 5 GB/month, TLS, no card. Reachable from anywhere. Candidate. |
+| Upstash Redis free | Metered per command (500K/month): queue polling would use it up. Not suitable. |
+| Hetzner VPS | The cheap 4 GB tier was reported unavailable in September 2026 (third-party; unconfirmed); the regular 4 GB plan is about EUR 19.5/month, self-managed. ADR-0010's "about EUR 6" is out of date. |
+
+**What the worker needs at deploy time** (for the Phase 6 gate): the same image with the command `python -m app.workers`; `CAE_ENV=production`, `CAE_SERVICE_NAME=cae-worker`, `CAE_DATABASE_URL` (the `cae_worker` role, created once with `backend/sql/worker_role.sql`), `CAE_REDIS_URL` (a `rediss://` URL), `CAE_SUPABASE_URL` is not needed; a shutdown grace period of at least 40 seconds; no health check (the worker serves no HTTP; `queue` and `worker` readiness on the API read its presence key). Rough connection budget: API about 10 Postgres connections and 4 Redis; worker about 5 and 4; Redis Cloud free allows 30.

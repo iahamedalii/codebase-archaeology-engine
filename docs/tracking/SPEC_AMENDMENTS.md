@@ -68,3 +68,9 @@ Implemented by ADR-0007: no component or icon library; Tailwind defaults cleared
 - **Original text affected:** Doc 04 s2 (entity model: `REPOSITORY_ACCESS`) and s3.1 (`repository_access`/ownership mapping); Doc 03 s6.4 ("reuses an authorized existing source") and s13.3 (retry as a new attempt or a new execution); ADR-0005 clause 9 (usage endpoint).
 - **Effective rule:** a repository source belongs to exactly one user (`owner_id`); there is no shared source or access table, and a source is reused only by its owner. A user retry is a new run linked to the failed one. The usage endpoint arrives with the submission endpoint, not in Phase 4.
 - **Downstream:** Phase 6 adds the GitHub installation mapping to the per-user source.
+
+### AM-12 - Job lifecycle, submission shape and readiness
+- **Decision / ADR:** D-049 to D-056 / ADR-0015. **Type:** Decides + Narrows.
+- **Original text affected:** Doc 04 s6.3 and s7.1 (analysis creation takes `repository_source_id`); Doc 04 s7.2 (job status fields); Doc 04 s6.1 and Doc 03 s11 (health and readiness); Doc 03 s12 (cancellation finalised by the API for queued jobs).
+- **Effective rule:** in Phase 5 an analysis is submitted with `repository: {owner, name}` (Phase 6 replaces it with URL and picker input); the job status adds `attempt`, `max_attempts`, `retry_at`, `finished_at`, `kind` is internal; `/ready` may report an advisory check as `degraded` without failing; a cancel request never finalises a job in the API, the worker or supervisor does; `POST /analyses` and its retry answer 503 `SUBMISSION_UNAVAILABLE` unless the deployment enables them.
+- **Downstream:** OpenAPI 0.2.0; frontend types; Phase 6 amends the submission body.

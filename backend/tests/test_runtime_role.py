@@ -85,7 +85,9 @@ FORBIDDEN = [
     "update app.analysis_runs set core_status = 'core_completed'",
     "update app.analysis_runs set owner_id = owner_id",
     "update app.repository_sources set repo_name = repo_name",
-    "update app.jobs set state = 'completed'",
+    # The API may set jobs.state (the cancel request, KI-32) but nothing else about a job.
+    "update app.jobs set stage = 'parsing'",
+    "update app.jobs set finished_at = now()",
     "update app.cleanup_steps set status = 'done'",
     "insert into app.job_attempts default values",
     "insert into app.source_snippets default values",

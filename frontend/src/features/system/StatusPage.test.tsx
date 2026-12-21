@@ -29,6 +29,18 @@ describe("StatusPage", () => {
     expect(screen.getByText("failing")).toBeInTheDocument();
   });
 
+  it("shows a degraded advisory check in words while the API is still ready", async () => {
+    stubApi({
+      "/health": () => jsonResponse(HEALTH),
+      "/ready": () =>
+        jsonResponse({ status: "ready", checks: { database: "ok", queue: "degraded" } }),
+    });
+    renderApp("/status");
+    expect(await screen.findByText("Ready")).toBeInTheDocument();
+    expect(screen.getByText("queue")).toBeInTheDocument();
+    expect(screen.getByText("degraded")).toBeInTheDocument();
+  });
+
   it("shows the error message and the correlation id when the API fails", async () => {
     stubApi({
       "/health": () =>

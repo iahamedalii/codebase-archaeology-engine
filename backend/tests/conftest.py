@@ -1,9 +1,10 @@
 import logging
 import os
+import random
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
@@ -12,15 +13,18 @@ from alembic import command
 from alembic.config import Config
 from flask import Flask
 from flask.testing import FlaskClient
+from redis import Redis
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
 from app import DATABASE_KEY, build_quota_policies, create_app
 from app.application.accounts import Account
-from app.application.analyses import AnalysisService
+from app.application.analyses import AnalysisService, RepositoryRef
 from app.application.deletion import DeletionService
+from app.application.job_lifecycle import JobLifecycle, JobPolicy
 from app.application.quota import QuotaPolicy, QuotaService
 from app.config import Settings
+from app.integrations import redis_queue
 from app.persistence import Database
 from identity_provider import LocalIdentityProvider, running_identity_provider
 
@@ -183,3 +187,105 @@ def services(migrated_database: str) -> Iterator[Services]:
     built = build_services(migrated_database)
     yield built
     built.database.dispose()
+
+
+# --- Phase 5: jobs, the lifecycle and Redis ------------------------------------------------------
+
+
+def job_policy(**overrides: timedelta) -> JobPolicy:
+    values = {
+        "lease": timedelta(seconds=30),
+        "heartbeat": timedelta(seconds=10),
+        "max_runtime": timedelta(minutes=30),
+        "retry_base": timedelta(seconds=10),
+        "retry_max": timedelta(seconds=120),
+        "redelivery_after": timedelta(minutes=5),
+    }
+    values.update(overrides)
+    return JobPolicy(**values)
+
+
+@pytest.fixture
+def lifecycle(services: Services) -> JobLifecycle:
+    # A seeded generator: the retry delays in a test are repeatable.
+    return JobLifecycle(services.database, services.quota, job_policy(), rng=random.Random(7))  # noqa: S311
+
+
+def queue_job(services: Services, account: Account, name: str = "widgets") -> tuple[UUID, UUID]:
+    """Submit through the real use case. Returns (job id, run id)."""
+    submission = services.analyses.submit(account, RepositoryRef("octo", name))
+    assert submission.job_id is not None
+    return submission.job_id, submission.run_id
+
+
+def job_row(url: str, job_id: UUID) -> dict[str, object]:
+    ((state, stage, error_code, not_before, version),) = run_sql(
+        url,
+        "select state, stage, error_code, not_before, state_version from app.jobs where id = :id",
+        id=job_id,
+    )
+    return {
+        "state": state,
+        "stage": stage,
+        "error_code": error_code,
+        "not_before": not_before,
+        "version": version,
+    }
+
+
+def run_status(url: str, run_id: UUID) -> str:
+    ((status,),) = run_sql(
+        url, "select core_status from app.analysis_runs where id = :id", id=run_id
+    )
+    return str(status)
+
+
+def refunds(url: str, run_id: UUID) -> list[str]:
+    rows = run_sql(
+        url,
+        "select reason from app.usage_events "
+        "where run_id = :id and kind = 'refund' order by created_at",
+        id=run_id,
+    )
+    return [str(reason) for (reason,) in rows]
+
+
+def expire_lease(url: str, job_id: UUID) -> None:
+    """Make the job's open attempt look like its worker went silent a minute ago."""
+    run_sql(
+        url,
+        "update app.job_attempts set lease_expires_at = now() - interval '1 minute' "
+        "where job_id = :id and finished_at is null",
+        id=job_id,
+    )
+
+
+def make_due(url: str, job_id: UUID) -> None:
+    run_sql(url, "update app.jobs set not_before = null where id = :id", id=job_id)
+
+
+TEST_REDIS_VARIABLE = "CAE_TEST_REDIS_URL"
+
+
+@pytest.fixture(scope="session")
+def test_redis_url() -> str:
+    raw = os.environ.get(TEST_REDIS_VARIABLE)
+    if not raw:
+        message = f"queue tests need {TEST_REDIS_VARIABLE} (docs/setup/PHASE_5_VERIFICATION.md)"
+        if os.environ.get("CAE_REQUIRE_REDIS_TESTS") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
+    host = make_url(raw.replace("redis://", "postgresql://", 1)).host
+    if host not in ("localhost", "127.0.0.1", "::1"):
+        # The fixture below empties the whole Redis database it is given.
+        pytest.fail(f"{TEST_REDIS_VARIABLE} must point at a local, disposable Redis")
+    return raw
+
+
+@pytest.fixture
+def redis_connection(test_redis_url: str) -> Iterator[Redis]:
+    connection = redis_queue.connect(test_redis_url)
+    connection.flushdb()
+    yield connection
+    connection.flushdb()
+    connection.close()

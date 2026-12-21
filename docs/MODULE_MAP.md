@@ -49,6 +49,27 @@ The import rules are enforced by a test that reads source files; a violation fai
 
 Client/server boundary: pages never call `fetch` or build URLs; they use TanStack Query with functions from `lib/api`. Server data lives in the query cache, not in global client state.
 
+## Phase 5 additions (queue, worker, jobs)
+
+| Path | Responsibility |
+|---|---|
+| `backend/app/application/job_lifecycle.py` | The state machine: claim, stage, heartbeat, finish, retry, release, recovery. Compare-and-set, fenced by attempt |
+| `backend/app/application/job_runner.py` | Runs one claimed job: handler, heartbeat thread, ending. Plain Python, used by RQ and by tests |
+| `backend/app/application/job_errors.py` | What a handler may raise (`TransientJobError`, `PermanentJobError`, cancel, shutdown, lease lost) |
+| `backend/app/application/dispatch.py` | Publishes dispatch records to the queue; finds jobs whose message was lost |
+| `backend/app/application/cleanup_executor.py` | Runs recorded deletions, one transaction per store step |
+| `backend/app/application/admission.py` | Request rate, active runs per account, platform backlog |
+| `backend/app/application/jobs.py`, `usage.py`, `services.py` | Job status and cancel request; the usage overview; the services container |
+| `backend/app/persistence/jobs.py` | Every job statement (compare-and-set), dispatch and admission queries |
+| `backend/app/integrations/` | `redis_queue.py` (RQ publisher, rate limiter, per-run cleaner, worker presence), `workspace.py` |
+| `backend/app/workers/` | `__main__` (the process), `runtime.py` (wiring, stop flag, supervisor), `tasks.py` (the RQ function), `rehearsal.py` and `rehearse.py` (development only) |
+| `backend/app/composition.py` | Settings to policies and services, for the API and the worker alike |
+| `backend/app/api/v1/analyses.py`, `jobs.py`, `usage.py`, `common.py` | The new endpoints |
+| `backend/sql/worker_role.sql` | The `cae_worker` role, created by hand when a worker is first deployed |
+| `frontend/src/features/analyses/` | `polling.ts` (backoff with jitter, stops at a terminal state), `useJobStatus.ts` |
+
+Dependency rule additions (`test_module_boundaries.py`): `integrations` may import only `application`; `workers` is a composition root and may import every layer.
+
 ## Deployment files (Phase 2)
 
 | Path | Responsibility |

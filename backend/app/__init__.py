@@ -4,61 +4,78 @@
 ``Settings`` object, so tests and processes each get an isolated instance (Doc 02 s3.4).
 """
 
-from datetime import timedelta
-
 from flask import Flask
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from app.api.context import ACCOUNTS_KEY, READINESS_KEY, SETTINGS_KEY, VERIFIER_KEY
+from app.api.context import (
+    ACCOUNTS_KEY,
+    READINESS_KEY,
+    SERVICES_KEY,
+    SETTINGS_KEY,
+    VERIFIER_KEY,
+)
 from app.api.cors import register_cors
 from app.api.errors import register_error_handlers
 from app.api.middleware import register_middleware
 from app.api.v1 import api_v1
 from app.application.accounts import AccountService
-from app.application.quota import QuotaPolicy
 from app.auth import TokenVerifier
+from app.composition import build_api_services, build_quota_policies
 from app.config import Settings, load_settings
+from app.integrations import redis_queue
 from app.observability.logging import configure_logging
 from app.observability.readiness import ReadinessRegistry
 from app.persistence import Database
 
 API_PREFIX = "/api/v1"
 DATABASE_KEY = "cae.database"
+REDIS_KEY = "cae.redis"
 
 
 def _connect(app: Flask, settings: Settings, readiness: ReadinessRegistry) -> None:
-    """Build the identity and database collaborators that are configured. Neither connects yet.
+    """Build the identity, database and queue collaborators that are configured. None connects yet.
 
-    Production requires both (``Settings``); a local run may omit them, and the endpoints that need
-    them then say so instead of pretending.
+    Production requires identity and database (``Settings``); a local run may omit them, and the
+    endpoints that need them then say so instead of pretending. Redis is optional: without it the
+    API serves everything except what needs a rate limit, and reports the queue as unconfigured.
     """
     verifier = None
     if settings.supabase_url is not None:
         verifier = TokenVerifier.for_supabase(settings.supabase_url)
         readiness.register("auth_keys", verifier.keys_available)
     accounts = None
+    services = None
     url = settings.runtime_database_url
+    limiter = None
+    if settings.redis_url is not None:
+        connection = redis_queue.connect(settings.redis_url.get_secret_value())
+        namespace = settings.redis_namespace
+        limiter = redis_queue.RedisRateLimiter(connection, namespace)
+        # Advisory: Redis down degrades submitting and queueing, but a read of a saved result
+        # needs neither, so the API stays ready.
+        readiness.register("queue", lambda: _redis_answers(connection), critical=False)
+        readiness.register(
+            "worker",
+            lambda: redis_queue.any_worker_alive(connection, namespace),
+            critical=False,
+        )
+        app.extensions[REDIS_KEY] = connection
     if url is not None:
         database = Database(url)
         readiness.register("database", database.ping)
         accounts = AccountService(database)
+        services = build_api_services(settings, database, limiter)
         app.extensions[DATABASE_KEY] = database  # so a short-lived caller can close the pool
     app.extensions[VERIFIER_KEY] = verifier
     app.extensions[ACCOUNTS_KEY] = accounts
+    app.extensions[SERVICES_KEY] = services
 
 
-def build_quota_policies(settings: Settings) -> dict[str, QuotaPolicy]:
-    """Configuration to the quota policy the use cases take. The submission endpoint (Phase 5)
-    builds its services with this.
-    """
-    return {
-        name: QuotaPolicy(
-            analyses=tier.analyses,
-            window=timedelta(hours=tier.window_hours),
-            user_refunds=tier.user_refunds,
-        )
-        for name, tier in settings.quota_tiers.items()
-    }
+def _redis_answers(connection: object) -> bool:
+    try:
+        return bool(connection.ping())  # type: ignore[attr-defined]
+    except Exception:
+        return False
 
 
 def create_app(settings: Settings | None = None) -> Flask:
@@ -91,3 +108,6 @@ def create_app(settings: Settings | None = None) -> Flask:
     register_error_handlers(app)
     app.register_blueprint(api_v1, url_prefix=API_PREFIX)
     return app
+
+
+__all__ = ["API_PREFIX", "DATABASE_KEY", "REDIS_KEY", "build_quota_policies", "create_app"]

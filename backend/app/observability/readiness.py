@@ -16,11 +16,21 @@ logger = logging.getLogger(__name__)
 class ReadinessRegistry:
     def __init__(self) -> None:
         self._checks: dict[str, ReadinessCheck] = {}
+        self._advisory: set[str] = set()
 
-    def register(self, name: str, check: ReadinessCheck) -> None:
+    def register(self, name: str, check: ReadinessCheck, *, critical: bool = True) -> None:
+        """Add a check. An advisory (non-critical) one is reported but never makes the process
+        not-ready: use it for a dependency whose loss degrades a feature without stopping the rest.
+        """
         if name in self._checks:
             raise ValueError(f"readiness check already registered: {name}")
         self._checks[name] = check
+        if not critical:
+            self._advisory.add(name)
+
+    @property
+    def advisory(self) -> frozenset[str]:
+        return frozenset(self._advisory)
 
     def run(self) -> dict[str, bool]:
         """Run every check. A check that raises counts as failed; its error is not exposed."""

@@ -66,6 +66,10 @@ JOB_STAGES = (
     "cleanup",
 )
 ATTEMPT_OUTCOMES = ("succeeded", "failed", "cancelled", "abandoned")
+# An attempt released on purpose (a worker told to stop) does not use up the job's attempts.
+ERROR_WORKER_SHUTDOWN = "WORKER_SHUTDOWN"
+ERROR_WORKER_LOST = "WORKER_LOST"
+ERROR_JOB_TIMEOUT = "JOB_TIMEOUT"
 EVENT_JOB_ENQUEUE = "job.enqueue"
 
 PROJECTION_STATUSES = ("pending", "writing", "validated", "failed", "cleanup")
@@ -308,6 +312,8 @@ class Job(Base):
     error_code: Mapped[str | None] = mapped_column(String(64))
     correlation_id: Mapped[str | None] = mapped_column(String(64))
     cancel_requested_at: Mapped[datetime | None] = _timestamp()
+    # A retry waits for this moment before it may be claimed (backoff). Empty means "now".
+    not_before: Mapped[datetime | None] = _timestamp()
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = _created_at()
     finished_at: Mapped[datetime | None] = _timestamp()

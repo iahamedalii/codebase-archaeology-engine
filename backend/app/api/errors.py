@@ -8,7 +8,8 @@ Messages are fixed, safe strings. Stack traces and internal details go to protec
 """
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from datetime import datetime
 from typing import Any
 
 from flask import Flask, Response, g, jsonify
@@ -16,8 +17,17 @@ from werkzeug.exceptions import HTTPException
 
 from app.application.errors import (
     AccountSuspendedError,
+    BacklogFullError,
+    IdempotencyConflictError,
+    InvalidRequestError,
+    QuotaExceededError,
+    RateLimitedError,
+    ResourceBusyError,
     ResourceNotFoundError,
+    RetryNotAllowedError,
     StoreUnavailableError,
+    SubmissionUnavailableError,
+    TooManyActiveRunsError,
 )
 from app.observability.context import correlation_id_var
 
@@ -102,6 +112,65 @@ def _handle_store_unavailable(exc: StoreUnavailableError) -> Response:
     )
 
 
+def _with_retry_after(response: Response, seconds: int | None) -> Response:
+    if seconds is not None:
+        response.headers["Retry-After"] = str(max(1, seconds))
+    return response
+
+
+def _handle_quota(exc: QuotaExceededError) -> Response:
+    details = {
+        "limit": exc.limit,
+        "retry_at": None if exc.retry_at is None else exc.retry_at.isoformat(),
+    }
+    response = error_response(
+        "QUOTA_EXCEEDED", "The analysis allowance for this period is used up.", 429, details
+    )
+    if exc.retry_at is not None:
+        wait = int((exc.retry_at - datetime.now(tz=exc.retry_at.tzinfo)).total_seconds())
+        _with_retry_after(response, wait)
+    return response
+
+
+def _handle_rate_limited(exc: RateLimitedError) -> Response:
+    response = error_response("RATE_LIMITED", "Too many requests. Try again shortly.", 429)
+    return _with_retry_after(response, exc.retry_after)
+
+
+def _handle_active_limit(exc: TooManyActiveRunsError) -> Response:
+    return error_response(
+        "ACTIVE_RUN_LIMIT",
+        "Wait for your running analysis to finish, or cancel it, before starting another.",
+        429,
+        {"limit": exc.limit},
+    )
+
+
+def _handle_backlog(_exc: BacklogFullError) -> Response:
+    response = error_response(
+        "QUEUE_FULL", "Many analyses are waiting. Try again in a few minutes.", 503
+    )
+    return _with_retry_after(response, 60)
+
+
+def _handle_unavailable_submission(_exc: SubmissionUnavailableError) -> Response:
+    return error_response(
+        "SUBMISSION_UNAVAILABLE", "Starting an analysis is not available yet.", 503
+    )
+
+
+def _handle_conflict(code: str, message: str) -> Callable[[Exception], Response]:
+    def handle(_exc: Exception) -> Response:
+        return error_response(code, message, 409)
+
+    return handle
+
+
+def _handle_invalid(exc: InvalidRequestError) -> Response:
+    # Messages of this error are fixed strings written in our code, safe to show.
+    return error_response("INVALID_REQUEST", str(exc) or "The request is not valid.", 400)
+
+
 def _handle_http_exception(exc: HTTPException) -> Response:
     status = exc.code or 500
     code, message = _STATUS_CODES.get(status, _FALLBACK_4XX if status < 500 else INTERNAL_ERROR)
@@ -123,5 +192,30 @@ def register_error_handlers(app: Flask) -> None:
     app.register_error_handler(AccountSuspendedError, _handle_suspended)
     app.register_error_handler(ResourceNotFoundError, _handle_not_found)
     app.register_error_handler(StoreUnavailableError, _handle_store_unavailable)
+    app.register_error_handler(QuotaExceededError, _handle_quota)
+    app.register_error_handler(RateLimitedError, _handle_rate_limited)
+    app.register_error_handler(TooManyActiveRunsError, _handle_active_limit)
+    app.register_error_handler(BacklogFullError, _handle_backlog)
+    app.register_error_handler(SubmissionUnavailableError, _handle_unavailable_submission)
+    app.register_error_handler(InvalidRequestError, _handle_invalid)
+    app.register_error_handler(
+        IdempotencyConflictError,
+        _handle_conflict(
+            "IDEMPOTENCY_KEY_REUSED",
+            "That idempotency key was already used for a different request.",
+        ),
+    )
+    app.register_error_handler(
+        ResourceBusyError,
+        _handle_conflict(
+            "RESOURCE_BUSY", "An analysis is still running. Let it finish or cancel it first."
+        ),
+    )
+    app.register_error_handler(
+        RetryNotAllowedError,
+        _handle_conflict(
+            "RETRY_NOT_ALLOWED", "Only an analysis that failed on our side can be retried."
+        ),
+    )
     app.register_error_handler(HTTPException, _handle_http_exception)
     app.register_error_handler(Exception, _handle_unexpected)

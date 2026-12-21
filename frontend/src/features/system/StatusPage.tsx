@@ -85,8 +85,16 @@ export function StatusPage() {
                 {Object.entries(readiness.data.checks).map(([name, result]) => (
                   <li key={name}>
                     <span className="font-mono">{name}</span>:{" "}
-                    <span className={result === "ok" ? "text-status-ok" : "text-status-error"}>
-                      {result === "ok" ? "ok" : "failing"}
+                    <span
+                      className={
+                        result === "ok"
+                          ? "text-status-ok"
+                          : result === "degraded"
+                            ? "text-status-warn"
+                            : "text-status-error"
+                      }
+                    >
+                      {result === "ok" ? "ok" : result === "degraded" ? "degraded" : "failing"}
                     </span>
                   </li>
                 ))}

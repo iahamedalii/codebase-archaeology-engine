@@ -11,7 +11,7 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | FR-02, NFR-03 | AM-02 (ADR-0004) | Job lifecycle, core analysis status and graph-projection status are separate; degraded state defined |
 | FR-04, FR-11, FR-13 | AM-01 (ADR-0003) | Capped snippets persisted, no whole files; search covers metadata and snippets; AI context from persisted analysis and snippets |
 | FR-16, AC-17 | AM-03 (ADR-0005) | Anonymous full analysis deferred; registration required to analyze |
-| FR-19 | IN PROGRESS | P4 part: quota ledger, atomic reservation, refunds and cap; tests written, NOT RUN by the builder (TE-045). No endpoint yet |
+| FR-19 | IN PROGRESS | P4: quota ledger, atomic reservation, refunds and cap. P5: refunds applied at each job ending, per-account request rate, active-run and backlog limits, `GET /usage`; tests written, NOT RUN by the builder (TE-045, TE-047). Per-IP limits wait for KI-09 |
 | FR-18, FR-20, NFR-06 | AM-04 (ADR-0006) | Retention, deletion cascade, disconnect keeps analyses |
 | FR-01, FR-20 | AM-05 | Installation ownership validation mandatory |
 | NFR-13 | AM-06, AM-10 | Topology is a target; Phase 2 hosting is Cloudflare (frontend) and Render Free (API, temporary); paid services need explicit approval (D-029) |
@@ -24,7 +24,7 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | ID | Requirement | Phase(s) | Verification approach / note | Status | Evidence |
 |---|---|---|---|---|---|
 | FR-01 | Repository submission and validation | P4, P6, P9 | API validation + SSRF tests (P6); form UX (P9) | NOT STARTED | - |
-| FR-02 | Analysis job lifecycle | P4, P5, P9 | Job-state tests (P5); UI status (P9) [AM-02] | IN PROGRESS | P4 part: job, attempt and dispatch records and their constraints; tests written, NOT RUN by the builder (TE-045). Lifecycle itself is P5 |
+| FR-02 | Analysis job lifecycle | P4, P5, P9 | Job-state tests (P5); UI status (P9) [AM-02] | IN PROGRESS | P4: job, attempt and dispatch records. P5: lifecycle (claim, stages, retry, cancel, recovery, shutdown), status and cancel endpoints; manual smoke by the builder (TE-047), tests written, NOT RUN. No production handler until P6/P7; UI status is P9 |
 | FR-03 | Repository intelligence overview | P7, P8, P9 | Overview backed by computed data only | NOT STARTED | - |
 | FR-04 | Repository structure exploration | P6, P9 | Inventory (P6); tree/detail UI (P9) [AM-01: excerpts only] | NOT STARTED | - |
 | FR-05 | Symbol intelligence | P7, P8, P10 | Fixtures with expected symbols | NOT STARTED | - |
@@ -51,12 +51,12 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 |---|---|---|---|---|---|
 | NFR-01 | Modular maintainability | P1 onward | Module-boundary review each phase | IN PROGRESS | P1 part: module map + import-boundary test VERIFIED: TE-014 |
 | NFR-02 | Integration consistency | Every phase gate | Vertical-slice integration checks | IN PROGRESS | P1 part: frontend client checked against the OpenAPI contract, VERIFIED: TE-014, TE-015, TE-017 |
-| NFR-03 | Reliability and recovery | P5, P8, P13 | Crash/recovery/cancel tests [AM-02] | NOT STARTED | - |
+| NFR-03 | Reliability and recovery | P5, P8, P13 | Crash/recovery/cancel tests [AM-02] | IN PROGRESS | P5: lost-worker recovery, fencing, lost-message redelivery, graceful release, cleanup retries; real-process tests written, NOT RUN (TE-047). Graph repair is P8 |
 | NFR-04 | Reproducibility | P4, P6, P8 | Commit/engine/config recorded per run | IN PROGRESS | P4 part: commit, engine and configuration version recorded per run (schema); tests written, NOT RUN by the builder (TE-045) |
 | NFR-05 | Security | Every phase, P13 | Security tests; secret scan | IN PROGRESS | P2 part: CORS exact-origin policy, forwarded headers untrusted by default, baseline security headers, secrets only in the GitHub Environment, secret scan extended to deploy hooks (TE-023, TE-025, TE-028); authn/authz, SSRF, injection and the rest pending P3: token verification, least-privilege database role, secret-key build guard and CSP USER-VERIFIED (TE-043).|
 | NFR-06 | Privacy | P6, P8, P12, P13 | Policy decisions SI-05, SI-08 [AM-01, AM-04] | NOT STARTED | - |
 | NFR-07 | Performance and resource management | P6, P7, P10, P13 | Configurable limits + resource tests | NOT STARTED | - |
-| NFR-08 | Scalability within project scope | P1, P5 | Separate API/worker processes | IN PROGRESS | P1 part: API entry point and shared-code layout only; worker is P5 |
+| NFR-08 | Scalability within project scope | P1, P5 | Separate API/worker processes | IN PROGRESS | P1: API entry point and shared code. P5: separate worker process (`python -m app.workers`), local only (D-050); deployment decided at the P6 gate |
 | NFR-09 | Observability | P1, P5, P13 | Structured logs, correlation IDs, health | IN PROGRESS | P1 part USER-VERIFIED. P2: health reports the deployed commit (confirmed live: `615e080e...`, TE-034); temporary forwarded-header diagnostic; smoke test (API and CORS checks pass live; frontend checks pending KI-16); worker visibility pending (P5) |
 | NFR-10 | Compatibility and portability | P1, P2 | Env config, reproducible setup, no builder lock-in | IN PROGRESS | P1 part USER-VERIFIED on Windows 11 (D-035). P2: container is host-portable (`PORT`, `CAE_*`), deployment config separated from code; backend also verified on Python 3.13 (TE-021) |
 | NFR-11 | Documentation | Every phase | Docs updated per phase | IN PROGRESS | P1 docs updated (README, MODULE_MAP, ADR-0007 to 0009, verification guide) |

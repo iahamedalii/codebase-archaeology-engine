@@ -83,3 +83,13 @@ def find_reservation_by_key(session: Session, user_id: UUID, key: str) -> UsageE
 def find_refund_of(session: Session, reservation_id: UUID) -> UsageEvent | None:
     query = select(UsageEvent).where(UsageEvent.refunds_id == reservation_id)
     return session.scalars(query).one_or_none()
+
+
+def list_entries(session: Session, user_id: UUID, *, limit: int) -> Sequence[UsageEvent]:
+    """The account's own ledger, newest first (ADR-0005 clause 9)."""
+    return session.scalars(
+        select(UsageEvent)
+        .where(UsageEvent.user_id == user_id)
+        .order_by(UsageEvent.created_at.desc(), UsageEvent.id)
+        .limit(limit)
+    ).all()

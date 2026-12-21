@@ -28,6 +28,9 @@ _DB_SCHEMES = ("postgres", "postgresql", _DB_DRIVER)
 _LOCAL_DB_HOSTS = ("localhost", "127.0.0.1", "::1", "db")
 # sslmode values that actually encrypt. "prefer", "allow" and "disable" can send data in clear text.
 _ENCRYPTED_SSLMODES = ("require", "verify-ca", "verify-full")
+_REDIS_SCHEMES = ("redis", "rediss")
+_LOCAL_REDIS_HOSTS = ("localhost", "127.0.0.1", "::1", "redis")
+_KEY_PREFIX = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 
 
 _TIER_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
@@ -102,6 +105,95 @@ class Settings(BaseSettings):
     quota_tiers: dict[str, QuotaTier] = Field(
         default_factory=lambda: {DEFAULT_QUOTA_TIER: QuotaTier()}
     )
+
+    # --- Phase 5: queue, workers and job lifecycle (ADR-0015) --------------------------------
+
+    # Redis connection (secret). Redis carries only queue messages and short-lived keys;
+    # PostgreSQL stays the record of every job (Doc 04 s5). Use rediss:// for any remote host.
+    redis_url: SecretStr | None = None
+    # Every Redis key starts with "<prefix>:<env>:" so environments sharing one instance never mix.
+    redis_key_prefix: str = "cae"
+    queue_name: str = Field(default="analysis", pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+
+    # Submitting an analysis is built and tested but switched off until Phase 6 gives it something
+    # real to run. Local development turns it on with a development-only rehearsal handler.
+    analysis_submission_enabled: bool = False
+
+    # Where acquisition (Phase 6) puts temporary checkouts; the cleanup worker removes them.
+    workspace_root: Path | None = None
+
+    # A job is tried at most this many times (transient failures and lost workers only).
+    job_max_attempts: int = Field(default=3, ge=1, le=10)
+    # A worker must renew its lease to keep a job; a silent one loses it (crash recovery).
+    job_lease_seconds: int = Field(default=60, ge=10, le=3_600)
+    job_heartbeat_seconds: int = Field(default=15, ge=2, le=600)
+    # Hard ceiling on one attempt. Provisional: measured in Phases 6 and 7 (ADR-0015).
+    job_max_runtime_seconds: int = Field(default=1_800, ge=30, le=14_400)
+    job_retry_base_seconds: int = Field(default=10, ge=1, le=3_600)
+    job_retry_max_seconds: int = Field(default=300, ge=1, le=86_400)
+    # How often the worker publishes due dispatch records and sweeps for lost workers.
+    dispatch_poll_seconds: float = Field(default=2.0, ge=0.2, le=60.0)
+    # A queued job with no claim for this long is published again (a Redis that lost its data).
+    redelivery_after_seconds: int = Field(default=300, ge=10, le=86_400)
+    # After a stop signal the worker lets the running job reach a checkpoint for this long.
+    shutdown_grace_seconds: int = Field(default=25, ge=1, le=600)
+
+    # Admission limits (ADR-0005 clauses 11 to 15). Provisional values, revisited with measurements.
+    max_active_runs_per_user: int = Field(default=1, ge=1, le=20)
+    max_backlog: int = Field(default=20, ge=1, le=10_000)
+    submit_rate_limit_per_minute: int = Field(default=6, ge=1, le=600)
+
+    @field_validator("redis_key_prefix")
+    @classmethod
+    def _check_key_prefix(cls, value: str) -> str:
+        if not _KEY_PREFIX.fullmatch(value):
+            raise ValueError("redis_key_prefix is lower-case letters, digits, '-' and '_'")
+        return value
+
+    @field_validator("redis_url", mode="before")
+    @classmethod
+    def _check_redis_url(cls, value: object) -> object:
+        if isinstance(value, SecretStr):
+            value = value.get_secret_value()
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return None
+        parts = urlsplit(str(value).strip())
+        if parts.scheme not in _REDIS_SCHEMES or not parts.hostname:
+            # No echo of the value: it contains the password.
+            raise ValueError("the Redis URL looks like redis://[:password@]host:6379/0")
+        return str(value).strip()
+
+    @model_validator(mode="after")
+    def _job_timing_is_consistent(self) -> Self:
+        if self.job_heartbeat_seconds * 2 > self.job_lease_seconds:
+            raise ValueError("job_lease_seconds must be at least twice job_heartbeat_seconds")
+        if self.job_retry_max_seconds < self.job_retry_base_seconds:
+            raise ValueError("job_retry_max_seconds must not be below job_retry_base_seconds")
+        return self
+
+    @model_validator(mode="after")
+    def _redis_is_encrypted_when_remote(self) -> Self:
+        if self.env != "production" or self.redis_url is None:
+            return self
+        parts = urlsplit(self.redis_url.get_secret_value())
+        if parts.scheme != "rediss" and parts.hostname not in _LOCAL_REDIS_HOSTS:
+            raise ValueError("a remote Redis in production needs a rediss:// (TLS) URL")
+        return self
+
+    @model_validator(mode="after")
+    def _submission_needs_a_queue(self) -> Self:
+        if self.analysis_submission_enabled and self.redis_url is None:
+            raise ValueError("analysis_submission_enabled requires CAE_REDIS_URL")
+        return self
+
+    @property
+    def rehearsal_allowed(self) -> bool:
+        """The development-only rehearsal handler may be registered (never in production)."""
+        return self.env == "development"
+
+    @property
+    def redis_namespace(self) -> str:
+        return f"{self.redis_key_prefix}:{self.env}"
 
     @field_validator("quota_tiers")
     @classmethod

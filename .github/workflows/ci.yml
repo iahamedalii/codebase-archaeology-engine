@@ -56,7 +56,7 @@ jobs:
       - run: python -m pytest
 
   database:
-    name: Backend with PostgreSQL (migrations and account tests)
+    name: Backend with PostgreSQL and Redis (migrations, accounts, jobs, queue)
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -70,10 +70,20 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U cae -d cae_test" --health-interval 5s
           --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 3s --health-retries 20
     env:
       CAE_TEST_DATABASE_URL: postgresql://cae:ci-only-password@127.0.0.1:5432/cae_test
-      # A database test that would be skipped fails here instead.
+      # Database 15: the queue tests empty the database they are given.
+      CAE_TEST_REDIS_URL: redis://127.0.0.1:6379/15
+      # A database or queue test that would be skipped fails here instead.
       CAE_REQUIRE_DB_TESTS: "1"
+      CAE_REQUIRE_REDIS_TESTS: "1"
     defaults:
       run:
         working-directory: backend
@@ -169,6 +179,8 @@ jobs:
             exit 1
           fi
           echo "no errors in the container log"
+      - name: The same image starts as a worker (the entry point imports and prints its options)
+        run: docker run --rm cae-api:ci python -m app.workers --help
       - name: A wildcard CORS origin stops the container at startup
         run: |
           code=0

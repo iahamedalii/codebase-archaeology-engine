@@ -1,6 +1,7 @@
-# Local services. `db` is a real PostgreSQL for development and tests; `api` is a check of the API
-# image. The frontend runs natively (see README), not in Compose. Redis and Neo4j arrive with the
-# phases that need them.
+# Local services. `db` is a real PostgreSQL and `redis` a real Redis, for development and tests;
+# `api` is a check of the API image, and `worker` runs the same image as the background worker
+# (profile "worker": it starts only when asked). The frontend runs natively (see README), not in
+# Compose. Neo4j arrives with the phase that needs it.
 services:
   db:
     image: postgres:17-alpine
@@ -19,6 +20,44 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  redis:
+    image: redis:8-alpine
+    # No persistence: Redis holds only queue messages and short-lived keys; PostgreSQL is the record.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      # 63790 so it cannot collide with a Redis you already run. Database 0 is for development;
+      # the tests use database 15 and empty it (CAE_TEST_REDIS_URL).
+      - "127.0.0.1:63790:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    profiles: ["worker"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "-m", "app.workers"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CAE_ENV: development
+      CAE_SERVICE_NAME: cae-worker
+      CAE_DATABASE_URL: postgresql://cae:cae-local-only@db:5432/cae
+      CAE_REDIS_URL: redis://redis:6379/0
+    # The image's health check is an HTTP request; a worker serves none.
+    healthcheck:
+      disable: true
+    stop_grace_period: 40s
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   api:
     build:

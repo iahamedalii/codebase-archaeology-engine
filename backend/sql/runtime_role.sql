@@ -25,6 +25,8 @@ do $$ begin
       to cae_app;
     grant update (deleted_at) on app.repository_sources to cae_app;
     grant update (deleted_at) on app.analysis_runs to cae_app;
+    -- Asking for a job to be cancelled (ADR-0015); the worker settles it.
+    grant update (state, state_version, cancel_requested_at, updated_at) on app.jobs to cae_app;
     grant select on app.job_attempts, app.graph_projections, app.analysis_files,
       app.source_snippets to cae_app;
   end if;
