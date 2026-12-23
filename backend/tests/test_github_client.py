@@ -35,9 +35,13 @@ class Network:
 
 def _client(network: Network) -> GitHubClient:
     return GitHubClient(
-        "Iv1.clientid", PEM, client_secret="shh",  # noqa: S106 slug="codeatlas",
-        callback_url="https://web.example/github/callback", transport=network,
-    )  # fmt: skip
+        "Iv1.clientid",
+        PEM,
+        client_secret="shh",  # noqa: S106
+        slug="codeatlas",
+        callback_url="https://web.example/github/callback",
+        transport=network,
+    )
 
 
 def test_a_repository_token_is_read_only_and_limited_to_that_repository() -> None:

@@ -14,6 +14,8 @@ EXPECTED_TABLES = [
     "cleanup_intents",
     "cleanup_steps",
     "dispatch_outbox",
+    "github_connect_states",
+    "github_connections",
     "graph_projections",
     "job_attempts",
     "jobs",
