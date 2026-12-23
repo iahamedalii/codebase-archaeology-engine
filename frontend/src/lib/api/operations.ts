@@ -3,6 +3,11 @@ import { ApiError } from "./errors";
 import type {
   Analysis,
   AnalysisStatus,
+  Coverage,
+  FilePage,
+  GitHubConnection,
+  GitHubRepository,
+  InventoryFile,
   CancelResult,
   CurrentUser,
   Health,
@@ -30,6 +35,12 @@ export const API_OPERATIONS = {
   getJob: "/jobs/{job_id}",
   cancelJob: "/jobs/{job_id}/cancel",
   getUsage: "/usage",
+  listAnalysisFiles: "/analyses/{analysis_id}/files",
+  getGitHubConnection: "/github/connection",
+  disconnectGitHub: "/github/connection",
+  beginGitHubConnect: "/github/connect",
+  completeGitHubConnect: "/github/connect/complete",
+  listGitHubRepositories: "/github/repositories",
 } as const;
 
 /** Fills a documented path. Ids are UUIDs from the API; anything else is refused before a request. */
@@ -195,6 +206,52 @@ function parseJob(data: unknown): JobStatus {
   };
 }
 
+function isCounts(value: unknown): value is Record<string, number> {
+  return isRecord(value) && Object.values(value).every((count) => typeof count === "number");
+}
+
+function parseCoverage(data: unknown): Coverage | null {
+  if (data === null) return null;
+  if (!isRecord(data)) throw invalid();
+  const files = data["files"];
+  const history = data["history"];
+  const languages = data["languages"];
+  if (
+    !isRecord(files) ||
+    typeof files["total"] !== "number" ||
+    typeof files["included"] !== "number" ||
+    typeof files["excluded"] !== "number" ||
+    typeof files["unsafe_paths"] !== "number" ||
+    !isCounts(files["excluded_by_reason"]) ||
+    !isCounts(languages) ||
+    !isRecord(history) ||
+    typeof history["requested_depth"] !== "number" ||
+    typeof history["commits"] !== "number" ||
+    typeof history["truncated"] !== "boolean" ||
+    typeof data["submodules"] !== "number" ||
+    typeof data["lfs_pointers"] !== "number"
+  ) {
+    throw invalid();
+  }
+  return {
+    files: {
+      total: files["total"],
+      included: files["included"],
+      excluded: files["excluded"],
+      excluded_by_reason: files["excluded_by_reason"],
+      unsafe_paths: files["unsafe_paths"],
+    },
+    languages,
+    history: {
+      requested_depth: history["requested_depth"],
+      commits: history["commits"],
+      truncated: history["truncated"],
+    },
+    submodules: data["submodules"],
+    lfs_pointers: data["lfs_pointers"],
+  };
+}
+
 function parseAnalysis(data: unknown): Analysis {
   if (!isRecord(data)) throw invalid();
   const revision = data["revision"];
@@ -210,7 +267,8 @@ function parseAnalysis(data: unknown): Analysis {
     !isTextOrNull(data["retry_of"]) ||
     typeof data["created_at"] !== "string" ||
     !isTextOrNull(data["job_id"]) ||
-    !isTextOrNull(data["job_state"])
+    !isTextOrNull(data["job_state"]) ||
+    !isTextOrNull(data["repository"])
   ) {
     throw invalid();
   }
@@ -225,6 +283,8 @@ function parseAnalysis(data: unknown): Analysis {
     created_at: data["created_at"],
     job_id: data["job_id"],
     job_state: data["job_state"],
+    repository: data["repository"],
+    coverage: parseCoverage(data["coverage"]),
   };
 }
 
@@ -248,6 +308,8 @@ function parseAccepted(data: unknown): SubmitAccepted {
   };
 }
 
+const GITHUB_TIMEOUT_MS = 30_000;
+
 export async function submitAnalysis(
   accessToken: string,
   request: SubmitRequest,
@@ -260,6 +322,8 @@ export async function submitAnalysis(
     method: "POST",
     body: request,
     idempotencyKey,
+    // The server asks GitHub about the repository before queuing it.
+    timeoutMs: GITHUB_TIMEOUT_MS,
   });
   return parseAccepted(data);
 }
@@ -364,7 +428,12 @@ function parseEntry(data: unknown): UsageEntry {
 
 export async function getUsage(accessToken: string, options?: RequestOptions): Promise<Usage> {
   const data = await apiRequest(API_OPERATIONS.getUsage, { ...options, accessToken });
-  if (!isRecord(data) || !isRecord(data["analyses"]) || !Array.isArray(data["entries"])) {
+  if (
+    !isRecord(data) ||
+    typeof data["submission_enabled"] !== "boolean" ||
+    !isRecord(data["analyses"]) ||
+    !Array.isArray(data["entries"])
+  ) {
     throw invalid();
   }
   const a = data["analyses"];
@@ -378,6 +447,7 @@ export async function getUsage(accessToken: string, options?: RequestOptions): P
     throw invalid();
   }
   return {
+    submission_enabled: data["submission_enabled"],
     analyses: {
       limit: a["limit"],
       used: a["used"],
@@ -387,4 +457,138 @@ export async function getUsage(accessToken: string, options?: RequestOptions): P
     },
     entries: (data["entries"] as unknown[]).map(parseEntry),
   };
+}
+
+// --- Phase 6: the inventory and the GitHub connection ----------------------------------------------
+
+const FILE_KINDS: readonly InventoryFile["kind"][] = ["file", "symlink", "submodule"];
+
+function parseFile(data: unknown): InventoryFile {
+  if (
+    !isRecord(data) ||
+    typeof data["path"] !== "string" ||
+    !oneOf(FILE_KINDS, data["kind"]) ||
+    typeof data["size_bytes"] !== "number" ||
+    !isTextOrNull(data["language"]) ||
+    !isTextOrNull(data["exclusion_reason"])
+  ) {
+    throw invalid();
+  }
+  return {
+    path: data["path"],
+    kind: data["kind"],
+    size_bytes: data["size_bytes"],
+    language: data["language"],
+    exclusion_reason: data["exclusion_reason"],
+  };
+}
+
+export async function listAnalysisFiles(
+  accessToken: string,
+  analysisId: string,
+  filter: { excluded: boolean | null; cursor: string | null },
+  options?: RequestOptions,
+): Promise<FilePage> {
+  const query = new URLSearchParams({ limit: "100" });
+  if (filter.excluded !== null) query.set("excluded", String(filter.excluded));
+  if (filter.cursor !== null) query.set("cursor", filter.cursor);
+  const route = path(API_OPERATIONS.listAnalysisFiles, { analysis_id: analysisId });
+  const data = await apiRequest(`${route}?${query.toString()}`, { ...options, accessToken });
+  if (!isRecord(data) || !Array.isArray(data["items"]) || !isTextOrNull(data["next_cursor"])) {
+    throw invalid();
+  }
+  return { items: (data["items"] as unknown[]).map(parseFile), next_cursor: data["next_cursor"] };
+}
+
+function parseConnection(data: unknown): GitHubConnection {
+  if (
+    !isRecord(data) ||
+    typeof data["configured"] !== "boolean" ||
+    typeof data["connected"] !== "boolean" ||
+    !isTextOrNull(data["account_login"]) ||
+    !isTextOrNull(data["install_url"])
+  ) {
+    throw invalid();
+  }
+  return {
+    configured: data["configured"],
+    connected: data["connected"],
+    account_login: data["account_login"],
+    install_url: data["install_url"],
+  };
+}
+
+export async function getGitHubConnection(
+  accessToken: string,
+  options?: RequestOptions,
+): Promise<GitHubConnection> {
+  const data = await apiRequest(API_OPERATIONS.getGitHubConnection, { ...options, accessToken });
+  return parseConnection(data);
+}
+
+export async function disconnectGitHub(accessToken: string): Promise<GitHubConnection> {
+  const data = await apiRequest(API_OPERATIONS.disconnectGitHub, {
+    accessToken,
+    method: "DELETE",
+  });
+  return parseConnection(data);
+}
+
+/** Returns the GitHub page to send the person to. Anything but github.com is refused. */
+export async function beginGitHubConnect(accessToken: string): Promise<string> {
+  const data = await apiRequest(API_OPERATIONS.beginGitHubConnect, {
+    accessToken,
+    method: "POST",
+  });
+  if (!isRecord(data) || !isGitHubUrl(data["authorize_url"])) throw invalid();
+  return data["authorize_url"];
+}
+
+export function isGitHubUrl(value: unknown): value is string {
+  return typeof value === "string" && value.startsWith("https://github.com/");
+}
+
+export async function completeGitHubConnect(
+  accessToken: string,
+  code: string,
+  state: string,
+): Promise<GitHubConnection> {
+  const data = await apiRequest(API_OPERATIONS.completeGitHubConnect, {
+    accessToken,
+    method: "POST",
+    body: { code, state },
+    timeoutMs: GITHUB_TIMEOUT_MS,
+  });
+  return parseConnection(data);
+}
+
+export async function listGitHubRepositories(
+  accessToken: string,
+  options?: RequestOptions,
+): Promise<GitHubRepository[]> {
+  const data = await apiRequest(API_OPERATIONS.listGitHubRepositories, {
+    ...options,
+    accessToken,
+    timeoutMs: GITHUB_TIMEOUT_MS,
+  });
+  if (!isRecord(data) || !Array.isArray(data["items"])) throw invalid();
+  return (data["items"] as unknown[]).map((item) => {
+    if (
+      !isRecord(item) ||
+      typeof item["id"] !== "number" ||
+      typeof item["full_name"] !== "string" ||
+      typeof item["private"] !== "boolean" ||
+      typeof item["default_branch"] !== "string" ||
+      typeof item["size_kb"] !== "number"
+    ) {
+      throw invalid();
+    }
+    return {
+      id: item["id"],
+      full_name: item["full_name"],
+      private: item["private"],
+      default_branch: item["default_branch"],
+      size_kb: item["size_kb"],
+    };
+  });
 }

@@ -1,0 +1,184 @@
+"""The acquisition job: copy a commit, list what is in it, store that, remove the copy (ADR-0017).
+
+Doc 03 s8. No repository content is executed or kept: the copy lives in the run's workspace and is
+removed on every way out. What stays is paths, sizes, languages and the reason a file was left out.
+"""
+
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+
+from app.analysis import inventory
+from app.application import git as git_port
+from app.application.connections import ConnectionService
+from app.application.errors import ResourceNotFoundError
+from app.application.git import Git, GitError, Workspaces
+from app.application.github import GitHubError
+from app.application.job_errors import PermanentJobError, TransientJobError
+from app.application.job_runner import JobContext
+from app.persistence import analyses
+from app.persistence.database import Database
+
+logger = logging.getLogger(__name__)
+
+# git's failure kind -> (job code, worth retrying, caused by the repository or request)
+_GIT_FAILURES: dict[str, tuple[str, bool, bool]] = {
+    git_port.NOT_ACCESSIBLE: ("REPOSITORY_NOT_ACCESSIBLE", False, True),
+    git_port.REVISION_NOT_FOUND: ("REVISION_NOT_FOUND", False, True),
+    git_port.TOO_LARGE: ("REPOSITORY_TOO_LARGE", False, True),
+    git_port.TOO_MANY_ENTRIES: ("TOO_MANY_FILES", False, True),
+    git_port.TIMEOUT: ("ACQUISITION_TIMEOUT", False, True),
+    git_port.NETWORK: ("GITHUB_UNAVAILABLE", True, False),
+    git_port.NOT_INSTALLED: ("GIT_NOT_AVAILABLE", False, False),
+    git_port.FAILED: ("ACQUISITION_FAILED", True, False),
+}
+
+
+@dataclass(frozen=True)
+class AcquisitionLimits:
+    max_repository_bytes: int
+    max_disk_bytes: int
+    max_files: int
+    max_file_bytes: int
+    history_depth: int
+
+
+@dataclass(frozen=True)
+class _Target:
+    owner: str
+    name: str
+    revision_type: str
+    revision_name: str | None
+    commit: str | None  # already recorded by an earlier attempt
+    provider_repo_id: int | None
+
+
+class AcquisitionHandler:
+    def __init__(
+        self,
+        database: Database,
+        git: Git,
+        workspaces: Workspaces,
+        connections: ConnectionService,
+        limits: AcquisitionLimits,
+    ) -> None:
+        self._database = database
+        self._git = git
+        self._workspaces = workspaces
+        self._connections = connections
+        self._limits = limits
+
+    def __call__(self, context: JobContext) -> None:
+        context.enter_stage("acquiring")
+        target = self._target(context)
+        try:
+            self._acquire(context, target)
+        except GitError as error:
+            code, transient, user_caused = _GIT_FAILURES[error.kind]
+            if transient:
+                raise TransientJobError(code) from error
+            raise PermanentJobError(code, user_caused=user_caused) from error
+        except GitHubError as error:
+            raise TransientJobError("GITHUB_UNAVAILABLE") from error
+        finally:
+            self._workspaces.remove(context.run_id)
+
+    def _acquire(self, context: JobContext, target: _Target) -> None:
+        token, facts = self._connections.access(context.owner_id, target.owner, target.name)
+        if facts is not None:
+            if facts.size_kb * 1024 > self._limits.max_repository_bytes:
+                raise PermanentJobError("REPOSITORY_TOO_LARGE")
+            if target.provider_repo_id is not None and facts.id != target.provider_repo_id:
+                raise PermanentJobError("REPOSITORY_CHANGED")
+        directory = self._workspaces.create(context.run_id)
+        url = self._git.remote_url(target.owner, target.name)
+        context.poll()
+        # A retry copies the same commit as the first attempt, even if the branch has moved.
+        commit = target.commit or self._git.resolve(
+            url, target.revision_type, target.revision_name, token=token, checkpoint=context.poll
+        )
+        fetched = self._git.fetch(
+            url,
+            commit,
+            directory,
+            depth=self._limits.history_depth,
+            token=token,
+            checkpoint=context.poll,
+            max_bytes=self._limits.max_disk_bytes,
+        )
+        if fetched.bytes_on_disk > self._limits.max_repository_bytes:
+            raise PermanentJobError("REPOSITORY_TOO_LARGE")
+        context.record_commit(commit)
+
+        context.enter_stage("inventory")
+        records, unsafe_paths = self._inventory(context, directory, commit)
+
+        context.enter_stage("persistence")
+        summary = inventory.coverage(
+            records,
+            commit=commit,
+            unsafe_paths=unsafe_paths,
+            history_commits=fetched.history_commits,
+            history_truncated=fetched.history_truncated,
+            history_depth=self._limits.history_depth,
+        )
+        context.record_inventory(
+            [
+                {
+                    "path": record.path,
+                    "kind": record.kind,
+                    "size_bytes": record.size,
+                    "language": record.language,
+                    "exclusion_reason": record.exclusion,
+                }
+                for record in records
+            ],
+            summary,
+            visibility=None if facts is None else ("private" if facts.private else "public"),
+            provider_repo_id=None if facts is None else facts.id,
+        )
+        context.enter_stage("cleanup")
+        logger.info(
+            "repository acquired",
+            extra={"run_id": str(context.run_id), "files": len(records)},
+        )
+
+    def _inventory(
+        self, context: JobContext, directory: Path, commit: str
+    ) -> tuple[list[inventory.FileRecord], int]:
+        entries = self._git.tree(
+            directory, commit, max_entries=self._limits.max_files, checkpoint=context.poll
+        )
+        records: list[inventory.FileRecord] = []
+        unsafe_paths = 0
+        for entry in entries:
+            record = inventory.describe(entry, max_file_bytes=self._limits.max_file_bytes)
+            if record is None:
+                unsafe_paths += 1
+            else:
+                records.append(record)
+        unread: dict[str, list[int]] = {}
+        for index, record in enumerate(records):
+            if record.needs_content:
+                unread.setdefault(record.object_id, []).append(index)
+        for object_id, head in self._git.heads(
+            directory, list(unread), limit=inventory.SNIFF_BYTES, checkpoint=context.poll
+        ):
+            for index in unread[object_id]:
+                records[index] = inventory.inspect_content(records[index], head)
+        return records, unsafe_paths
+
+    def _target(self, context: JobContext) -> _Target:
+        with self._database.transaction() as session:
+            run = analyses.find_run(session, context.run_id)
+            source = None if run is None else analyses.find_source(session, run.source_id)
+            if run is None or source is None:
+                raise ResourceNotFoundError  # deleted while queued: nothing to do
+            return _Target(
+                source.owner_name,
+                source.repo_name,
+                run.revision_type,
+                run.revision_name,
+                run.resolved_commit,
+                source.provider_repo_id,
+            )

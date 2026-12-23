@@ -28,6 +28,22 @@ FAILURE_MESSAGES: dict[str, str] = {
     "JOB_TIMEOUT": "The analysis took longer than the time allowed.",
     "INTERNAL_ERROR": "The analysis failed because of a problem on our side. Nothing was charged.",
     "NO_COMMIT_RECORDED": "The analysis ended without recording which commit it examined.",
+    "REPOSITORY_NOT_ACCESSIBLE": (
+        "GitHub would not give us this repository. It may not exist, or it is private and your "
+        "connected GitHub account does not include it."
+    ),
+    "REVISION_NOT_FOUND": (
+        "That branch, tag or commit was not found (an empty repository has none)."
+    ),
+    "REPOSITORY_TOO_LARGE": "The repository is larger than this service accepts.",
+    "TOO_MANY_FILES": "The repository has more files than this service accepts.",
+    "ACQUISITION_TIMEOUT": "Copying the repository took longer than the time allowed.",
+    "REPOSITORY_CHANGED": (
+        "A different repository now has this name. Delete the old analyses and submit it again."
+    ),
+    "GITHUB_UNAVAILABLE": "GitHub could not be reached. Nothing was charged.",
+    "ACQUISITION_FAILED": "The repository could not be copied. Nothing was charged.",
+    "GIT_NOT_AVAILABLE": "This server cannot copy repositories at the moment. Nothing was charged.",
 }
 DEFAULT_FAILURE_MESSAGE = "The analysis could not be completed."
 

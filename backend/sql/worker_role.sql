@@ -40,4 +40,10 @@ do $$ begin
     grant update (completed_at) on app.cleanup_intents to cae_worker;
     grant delete on app.analysis_runs, app.repository_sources to cae_worker;
   end if;
+  if to_regclass('app.github_connections') is not null then
+    grant select on app.github_connections to cae_worker;
+    grant insert on app.analysis_files to cae_worker;
+    grant update (coverage_summary) on app.analysis_runs to cae_worker;
+    grant update (visibility, provider_repo_id) on app.repository_sources to cae_worker;
+  end if;
 end $$;

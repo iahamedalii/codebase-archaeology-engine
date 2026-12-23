@@ -19,7 +19,7 @@ from flask import Flask, Response, request
 from app.api.context import get_settings
 from app.api.errors import error_response
 
-ALLOWED_METHODS = "GET, HEAD, OPTIONS"
+ALLOWED_METHODS = "GET, HEAD, POST, DELETE, OPTIONS"
 ALLOWED_HEADERS = "Authorization, Content-Type, Idempotency-Key, X-Correlation-ID"
 EXPOSED_HEADERS = "X-Correlation-ID"
 PREFLIGHT_MAX_AGE_SECONDS = "600"

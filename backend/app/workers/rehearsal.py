@@ -1,12 +1,13 @@
-"""A development-only stand-in for the analysis pipeline, so the job lifecycle can be watched.
+"""A development-only stand-in for a job, so the lifecycle's failure paths can be watched.
 
-It is registered only when ``CAE_ENV=development`` (``Settings.rehearsal_allowed``), and it only
-accepts runs that were created as rehearsals (``config.rehearsal``), which only a development API
-creates. It does no analysis and produces no data. It walks the real stages, checks for a cancel
-and a stop request as a real handler must, and ends the run with the all-zero commit hash (a hash
-Git can never produce) so a rehearsal can never be mistaken for a real analysis.
+It runs only when ``CAE_ENV=development`` (``Settings.rehearsal_allowed``), and only for runs that
+were created as rehearsals (``config.rehearsal``), which only ``python -m app.workers.rehearse``
+creates. Every other analysis run is a real acquisition. It does no analysis and produces no data.
+It walks the real stages, checks for a cancel and a stop request as a real handler must, and ends
+the run with the all-zero commit hash (a hash Git can never produce) so a rehearsal can never be
+mistaken for a real analysis.
 
-This is tracked scaffolding: Phases 6 and 7 replace it with the real pipeline (KI-27).
+This is tracked scaffolding: Phase 7 removes it once the real pipeline can fail on demand (KI-27).
 """
 
 import time

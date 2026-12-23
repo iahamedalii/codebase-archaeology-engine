@@ -55,7 +55,8 @@ def main(argv: list[str] | None = None) -> int:
             database,
             quota,
             engine_version=ENGINE_VERSION,
-            admission=build_admission(settings, None),
+            # No cooldown: rehearsals fail on purpose.
+            admission=build_admission(settings, None, cooldown=False),
             job_max_attempts=settings.job_max_attempts,
             run_config={
                 "rehearsal": True,

@@ -6,8 +6,10 @@ module may import every layer; nothing below it may import this one.
 
 from datetime import timedelta
 
+from app.application.acquisition import AcquisitionHandler, AcquisitionLimits
 from app.application.admission import Admission, AdmissionPolicy, RateLimiter
 from app.application.analyses import AnalysisService
+from app.application.connections import ConnectionService
 from app.application.deletion import DeletionService
 from app.application.job_lifecycle import JobPolicy
 from app.application.jobs import JobService
@@ -15,6 +17,10 @@ from app.application.quota import QuotaPolicy, QuotaService
 from app.application.services import ApiServices
 from app.application.usage import UsageService
 from app.config import Settings
+from app.config.process_env import inherited_process_environment
+from app.integrations.git_client import GitClient
+from app.integrations.github_client import GitHubClient
+from app.integrations.workspace import WorkspaceCleaner
 from app.persistence.database import Database
 from app.version import ENGINE_VERSION
 
@@ -42,20 +48,63 @@ def build_job_policy(settings: Settings) -> JobPolicy:
     )
 
 
-def build_admission(settings: Settings, limiter: RateLimiter | None) -> Admission:
+def build_admission(
+    settings: Settings, limiter: RateLimiter | None, *, cooldown: bool = True
+) -> Admission:
     return Admission(
         AdmissionPolicy(
             max_active_runs_per_user=settings.max_active_runs_per_user,
             max_backlog=settings.max_backlog,
             submit_rate_limit=settings.submit_rate_limit_per_minute,
+            failure_limit=settings.failure_cooldown_limit if cooldown else None,
+            failure_window=timedelta(seconds=settings.failure_cooldown_seconds),
         ),
         limiter,
     )
 
 
-def run_config(settings: Settings) -> dict[str, object]:
-    """Stored on each new run. Development marks runs as rehearsals; production never does."""
-    return {"rehearsal": True} if settings.rehearsal_allowed else {}
+def build_github(settings: Settings) -> GitHubClient | None:
+    client_id, key = settings.github_app_client_id, settings.github_private_key
+    if client_id is None or key is None:
+        return None
+    secret = settings.github_app_client_secret
+    return GitHubClient(
+        client_id,
+        key,
+        client_secret=None if secret is None else secret.get_secret_value(),
+        slug=settings.github_app_slug,
+        callback_url=settings.github_app_callback_url,
+    )
+
+
+def build_connections(settings: Settings, database: Database) -> ConnectionService:
+    return ConnectionService(
+        database,
+        build_github(settings),
+        max_repository_bytes=settings.acquire_max_repository_mb * 1024 * 1024,
+        can_connect=settings.github_connect_configured,
+    )
+
+
+def build_acquisition(settings: Settings, database: Database) -> AcquisitionHandler:
+    git = GitClient(
+        settings.git_executable,
+        environment=inherited_process_environment(),
+        timeout_seconds=settings.acquire_timeout_seconds,
+    )
+    return AcquisitionHandler(
+        database,
+        git,
+        WorkspaceCleaner(settings.workspace_directory),
+        build_connections(settings, database),
+        AcquisitionLimits(
+            max_repository_bytes=settings.acquire_max_repository_mb * 1024 * 1024,
+            max_disk_bytes=settings.acquire_max_disk_mb * 1024 * 1024,
+            max_files=settings.acquire_max_files,
+            max_file_bytes=settings.acquire_max_file_bytes,
+            history_depth=settings.acquire_history_depth,
+        ),
+    )
 
 
 def build_api_services(
@@ -70,9 +119,9 @@ def build_api_services(
             engine_version=ENGINE_VERSION,
             admission=build_admission(settings, limiter),
             job_max_attempts=settings.job_max_attempts,
-            run_config=run_config(settings),
         ),
         jobs=JobService(database),
         usage=UsageService(database, quota),
         deletion=DeletionService(database),
+        connections=build_connections(settings, database),
     )

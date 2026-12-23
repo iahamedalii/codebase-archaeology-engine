@@ -1,7 +1,7 @@
 # 09 — Project Status & Continuity
 
 **Project:** GitHub Codebase Archaeology Engine (Product name: CodeAtlas)  
-**Document status:** Living status file. Phase 0 APPROVED (2026-12-01, D-025). Phase 1 APPROVED (2026-12-04, D-035). Phase 2 APPROVED (2026-12-10, D-041). Phase 3 APPROVED (2026-12-12, D-045). Phase 4 APPROVED (2026-12-15, D-049). **Phase 5 (background jobs and worker lifecycle) IMPLEMENTED; your first verification run found six defects (TE-048), fixed in `codebase-archaeology-engine_phase5_r2.zip`; awaiting your re-verification and approval** (authorized 2026-12-15, D-049; plan decisions D-050 to D-056). Phase 6: handoff prepared; **not authorized**.
+**Document status:** Living status file. Phase 0 APPROVED (2026-12-01, D-025). Phase 1 APPROVED (2026-12-04, D-035). Phase 2 APPROVED (2026-12-10, D-041). Phase 3 APPROVED (2026-12-12, D-045). Phase 4 APPROVED (2026-12-15, D-049). Phase 5 APPROVED (2026-12-22, D-057). **Phase 6 (repository acquisition) IMPLEMENTED 2026-12-23, awaiting your verification** (authorized 2026-12-22, D-057; plan D-058). Phase 7: handoff prepared, **not authorized**.  
 **Last checkpoint:** 2026-12-19 (verification round 1 fixes: see section 13; earlier, 2026-12-17: Phase 5 implemented: migration `0003`, job lifecycle, RQ worker, supervisor, cleanup executor, endpoints, frontend client. Builder: static checks, migration up/down and manual smoke runs against throwaway PostgreSQL 16 and Redis; **no automated test run**, TE-047. Phase 6 handoff prepared).
 **Purpose:** Durable continuity file for future builder/assistant sessions. Update it after every phase, major decision, setup event or verified test.
 
@@ -11,7 +11,7 @@
 ## 1. Current project state
 
 - **Project:** GitHub Codebase Archaeology Engine / CodeAtlas (portfolio/learning project). Repository name `codebase-archaeology-engine`; no license by decision. Specification package unchanged (`docs/spec/`); approved decisions overlay it (`docs/DECISION_LOG.md`, `docs/tracking/SPEC_AMENDMENTS.md`).
-- **Current phase:** 5 (background jobs and worker lifecycle), **implemented and awaiting your verification.** Follow `docs/setup/PHASE_5_VERIFICATION.md`. Phases 0 to 4 are approved. Phase 6 is not authorized; its handoff and starter message are in `docs/tracking/handoffs/`.
+- **Current phase:** 6, **implemented and awaiting your verification**: follow `docs/setup/PHASE_6_VERIFICATION.md`. Added: GitHub App connection (personal accounts), bare acquisition and inventory, migration `0004`, Repositories and privacy pages, OpenAPI 0.3.0 (ADR-0016, ADR-0017, AM-13). Production submission is refused until Phase 7; no worker or Redis is hosted. The bullets below that describe what exists predate Phase 6.
 - **Completed phases with approval evidence:**
   - **Phase 0:** Approved 2026-12-01 (D-025).
   - **Phase 1:** Approved 2026-12-04 after your Windows, Docker, browser and CI verification (commit `34e517d`, D-035).
@@ -156,7 +156,7 @@ Setup is phase-based; do not create or expose credentials prematurely.
 - [x] Supabase project, Auth, provider callback and redirect URLs (Phase 3; verified live 2026-12-12, TE-043).
 - [x] Google provider credentials (Phase 3; sign-in verified live).
 - [x] GitHub OAuth provider credentials for identity login, separate from the GitHub App (Phase 3; sign-in verified live).
-- [ ] GitHub App, minimal read permissions, callback/setup URL, private key, test installation (Phase 6).
+- [ ] GitHub App: `docs/setup/GITHUB_APP_SETUP.md` (yours, Phase 6 verification).
 - [x] PostgreSQL connection, migrations and test DB: baseline (`app.users`, `0001`, `cae_app`) verified in Phase 3.
 - [x] Phase 4 schema (`0002`): verified and approved 2026-12-15 (D-049).
 - [ ] Phase 5 (`0003`): your tests, local migration, CI and deploy (`setup/PHASE_5_VERIFICATION.md`).
@@ -182,8 +182,8 @@ Do not place actual credentials in this file or chat. Use secret manager/environ
 2. Early deployment and CI/CD groundwork — **APPROVED**
 3. Authentication and account boundary — **APPROVED**
 4. PostgreSQL data foundations and migrations — **APPROVED**
-5. Background job/worker lifecycle — **IMPLEMENTED, AWAITING VERIFICATION**
-6. Repository acquisition
+5. Background job/worker lifecycle — **APPROVED**
+6. Repository acquisition — **IMPLEMENTED, AWAITING VERIFICATION**
 7. Analysis engine foundations and five-language adapters
 8. Persisted analysis and Neo4j projection
 9. Core workspace UI
@@ -209,10 +209,9 @@ At each phase:
 
 ## 12. Current next steps
 
-1. Replace `09_Project_Status_and_Continuity.md` in Project Knowledge with this file.
-2. Update your folder from `codebase-archaeology-engine_phase5_r2.zip` and run `docs/setup/PHASE_5_VERIFICATION.md` again.
-3. Send the results, and approve Phase 5 when satisfied.
-4. Only then start a new conversation with the snapshot, `PHASE_6_HANDOFF.md` and `PHASE_6_STARTER_MESSAGE.md` (this authorizes Phase 6).
+1. Replace this file in Project Knowledge.
+2. Run `docs/setup/PHASE_6_VERIFICATION.md`; send results; approve Phase 6.
+3. Start Phase 7 in a new conversation with the ZIP and `PHASE_7_HANDOFF.md`.
 
 ## 13. Status updates
 
@@ -247,6 +246,9 @@ At each phase:
 | 2026-12-17 | Phase 5 | Implemented | ADR-0015, D-056, AM-12; static checks, migration and smoke runs TE-047; tests NOT RUN; Phase 6 handoff prepared, not authorized |
 | 2026-12-18 | Phase 5 | **Verification round 1: 14 backend failures, 2 errors, 1 frontend failure** | Your run (TE-048); six causes, all in this phase's code or tests |
 | 2026-12-19 | Phase 5 | **Fixes delivered, awaiting your re-verification** | `codebase-archaeology-engine_phase5_r2.zip`; static checks and the failed HTTP scenarios under `python -W error` pass; automated tests NOT RUN by the builder |
+| 2026-12-22 | Phase 5 | **APPROVED** | Your verification (TE-049); D-057 |
+| 2026-12-22 | Phase 6 | **AUTHORIZED**; starting ZIP verified (253/253), plan presented | TE-050; KI-35 to KI-37 |
+| 2026-12-23 | Phase 6 | **IMPLEMENTED, awaiting your verification** | D-058; TE-051; KI-35 to KI-43; Phase 7 handoff prepared, not authorized |
 
 ## 14. Continuity details (Document 08 section 12)
 
@@ -258,4 +260,4 @@ At each phase:
 - **Snapshot identity:** each builder ZIP contains `SNAPSHOT_MANIFEST.sha256`; `python scripts/snapshot.py verify` compares a folder with it. Always generate handoff snapshots with `python scripts/snapshot.py make` so directory paths are preserved.
 - **Files changed in Phase 5:** listed in `docs/tracking/phase-reports/PHASE_5_REPORT.md` section 2; no file was removed.
 - **Environment state:** the builder's sandbox does not persist between conversations; resume by uploading the latest snapshot (`python scripts/snapshot.py make`) and verifying it first.
-- **Next exact step:** you verify Phase 5 (`docs/setup/PHASE_5_VERIFICATION.md`) and approve it, or report failures.
+- **Next exact step:** you verify Phase 6 (`docs/setup/PHASE_6_VERIFICATION.md`) and approve it, or report failures.

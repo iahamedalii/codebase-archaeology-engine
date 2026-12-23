@@ -2,7 +2,7 @@
 
 Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-17 (Phase 4 approved; Phase 5 implemented; round-1 fixes delivered, awaiting re-verification).
 
-**Current phase: 5 (background jobs and worker lifecycle), implemented and awaiting your verification.** Phases 0 to 4 are approved (Phase 4 on 2026-12-15, D-049). Phase 6 is not authorized; its handoff is in `handoffs/`.
+**Current phase: 6 (repository acquisition), implemented, awaiting your verification.** Phases 0 to 5 are approved.
 
 | Phase | Name | Status |
 |---|---|---|
@@ -11,8 +11,8 @@ Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Ro
 | 2 | Early deployment and CI/CD groundwork | APPROVED (2026-12-10, D-041) |
 | 3 | Authentication and account boundary | APPROVED (2026-12-12, D-045) |
 | 4 | PostgreSQL data foundations | APPROVED (2026-12-15, D-049) |
-| 5 | Background jobs and worker lifecycle | AWAITING VERIFICATION |
-| 6 | Repository acquisition | NOT STARTED |
+| 5 | Background jobs and worker lifecycle | APPROVED (2026-12-22, D-057) |
+| 6 | Repository acquisition | AWAITING VERIFICATION |
 | 7 | Analysis engine foundations | NOT STARTED |
 | 8 | Persisted analysis and graph projection | NOT STARTED |
 | 9 | Core workspace UI | NOT STARTED |

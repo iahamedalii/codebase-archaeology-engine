@@ -27,6 +27,11 @@ export function Shell() {
               System status
             </NavLink>
             {status === "signed_in" && (
+              <NavLink to="/repositories" className={linkClass}>
+                Repositories
+              </NavLink>
+            )}
+            {status === "signed_in" && (
               <NavLink to="/account" className={linkClass}>
                 Account
               </NavLink>
@@ -43,6 +48,11 @@ export function Shell() {
       <main id="main" className="mx-auto max-w-4xl px-4 py-8">
         <Outlet />
       </main>
+      <footer className="mx-auto max-w-4xl px-4 pb-6">
+        <NavLink to="/privacy" className={linkClass}>
+          What is stored
+        </NavLink>
+      </footer>
     </>
   );
 }

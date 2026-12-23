@@ -7,10 +7,10 @@ same code runs in a forked RQ work horse, in a ``SimpleWorker`` on Windows, and 
 import logging
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
 from app.application.job_errors import (
@@ -24,6 +24,9 @@ from app.application.job_lifecycle import ClaimedJob, JobLifecycle, JobPolicy
 from app.observability.context import correlation_id_var
 
 logger = logging.getLogger(__name__)
+
+# How often a busy handler asks the database whether a cancel is waiting.
+POLL_INTERVAL_SECONDS = 2.0
 
 
 class StopSignal(Protocol):
@@ -66,6 +69,7 @@ class JobContext:
         self._clock = clock
         self._cancel_seen = threading.Event()
         self._lease_lost = threading.Event()
+        self._polled_at = clock()
 
     @property
     def job_id(self) -> UUID:
@@ -88,6 +92,30 @@ class JobContext:
 
     def record_commit(self, commit: str) -> None:
         self._lifecycle.record_commit(self.claim, commit)
+
+    def record_inventory(
+        self,
+        files: Sequence[Mapping[str, Any]],
+        coverage: Mapping[str, Any],
+        *,
+        visibility: str | None = None,
+        provider_repo_id: int | None = None,
+    ) -> None:
+        self._lifecycle.record_inventory(
+            self.claim,
+            files,
+            coverage,
+            visibility=visibility,
+            provider_repo_id=provider_repo_id,
+        )
+
+    def poll(self) -> None:
+        """A checkpoint for waiting loops: also looks for a cancel without waiting for a beat."""
+        if self._clock() - self._polled_at >= POLL_INTERVAL_SECONDS:
+            self._polled_at = self._clock()
+            if self._lifecycle.heartbeat(self.claim):
+                self._cancel_seen.set()
+        self.checkpoint()
 
     def checkpoint(self) -> None:
         """Call between units of work. Stops the handler if it must not go on."""

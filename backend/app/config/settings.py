@@ -4,7 +4,10 @@ All environment-specific values live here and come from ``CAE_*`` environment va
 git-ignored ``.env`` file at the repository root). Nothing else reads ``os.environ``.
 """
 
+import base64
+import binascii
 import re
+import tempfile
 from pathlib import Path
 from typing import Annotated, Literal, Self
 from urllib.parse import parse_qs, urlsplit, urlunsplit
@@ -31,6 +34,9 @@ _ENCRYPTED_SSLMODES = ("require", "verify-ca", "verify-full")
 _REDIS_SCHEMES = ("redis", "rediss")
 _LOCAL_REDIS_HOSTS = ("localhost", "127.0.0.1", "::1", "redis")
 _KEY_PREFIX = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+_APP_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+_CLIENT_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+CALLBACK_PATH = "/github/callback"
 
 
 _TIER_NAME = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
@@ -119,8 +125,34 @@ class Settings(BaseSettings):
     # real to run. Local development turns it on with a development-only rehearsal handler.
     analysis_submission_enabled: bool = False
 
-    # Where acquisition (Phase 6) puts temporary checkouts; the cleanup worker removes them.
+    # Where acquisition puts temporary repository copies, one directory per run.
     workspace_root: Path | None = None
+
+    # --- Phase 6: repository acquisition (ADR-0016, ADR-0017) ------------------------------------
+
+    # The GitHub App that grants repository access. Separate from the GitHub sign-in (Doc 03 s4).
+    # The API needs all five; a worker needs only the client id and the private key.
+    github_app_client_id: str | None = None
+    github_app_client_secret: SecretStr | None = None
+    # The App's .pem private key, base64-encoded so that it fits one environment variable.
+    github_app_private_key_base64: SecretStr | None = None
+    github_app_slug: str | None = None  # the last part of https://github.com/apps/<slug>
+    github_app_callback_url: str | None = None  # https://<web origin>/github/callback
+
+    git_executable: str = Field(default="git", min_length=1)
+    # Limits approved for Phase 6. A repository over one of the first four is refused or, for one
+    # file, that file is left out and listed with the reason.
+    acquire_max_repository_mb: int = Field(default=200, ge=1, le=10_000)
+    acquire_max_disk_mb: int = Field(default=500, ge=10, le=20_000)
+    acquire_max_files: int = Field(default=20_000, ge=1, le=200_000)
+    acquire_max_file_bytes: int = Field(default=1_048_576, ge=1_024, le=16_777_216)
+    acquire_timeout_seconds: int = Field(default=300, ge=10, le=3_600)
+    acquire_history_depth: int = Field(default=100, ge=1, le=1_000)
+
+    # ADR-0005 clause 16: after this many failures caused by the repository or the request, the
+    # same repository is refused for a while.
+    failure_cooldown_limit: int = Field(default=3, ge=1, le=100)
+    failure_cooldown_seconds: int = Field(default=3_600, ge=0, le=86_400)
 
     # A job is tried at most this many times (transient failures and lost workers only).
     job_max_attempts: int = Field(default=3, ge=1, le=10)
@@ -142,6 +174,71 @@ class Settings(BaseSettings):
     max_active_runs_per_user: int = Field(default=1, ge=1, le=20)
     max_backlog: int = Field(default=20, ge=1, le=10_000)
     submit_rate_limit_per_minute: int = Field(default=6, ge=1, le=600)
+
+    @field_validator(
+        "github_app_client_id",
+        "github_app_client_secret",
+        "github_app_private_key_base64",
+        "github_app_slug",
+        "github_app_callback_url",
+        mode="before",
+    )
+    @classmethod
+    def _blank_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @model_validator(mode="after")
+    def _github_app_is_complete(self) -> Self:
+        client_id, key = self.github_app_client_id, self.github_app_private_key_base64
+        others = (self.github_app_client_secret, self.github_app_slug, self.github_app_callback_url)
+        if client_id is None and key is None and all(value is None for value in others):
+            return self
+        if client_id is None or key is None:
+            raise ValueError("a GitHub App needs both its client id and its private key")
+        if not _CLIENT_ID.fullmatch(client_id):
+            raise ValueError("github_app_client_id does not look like a GitHub App client id")
+        if _decode_private_key(key.get_secret_value()) is None:
+            # No echo: it is a private key.
+            raise ValueError("github_app_private_key_base64 must be a base64-encoded PEM key")
+        if any(value is None for value in others) and any(value is not None for value in others):
+            raise ValueError("connecting needs the client secret, slug and callback URL together")
+        if self.github_app_slug is not None and not _APP_SLUG.fullmatch(self.github_app_slug):
+            raise ValueError("github_app_slug is the last part of https://github.com/apps/<slug>")
+        if self.github_app_callback_url is not None:
+            parts = urlsplit(self.github_app_callback_url)
+            local = parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1")
+            if (
+                parts.path != CALLBACK_PATH
+                or parts.query
+                or parts.fragment
+                or not (parts.scheme == "https" or (local and self.env != "production"))
+            ):
+                raise ValueError(f"github_app_callback_url is https://<web origin>{CALLBACK_PATH}")
+        return self
+
+    @property
+    def github_app_configured(self) -> bool:
+        return self.github_app_client_id is not None
+
+    @property
+    def github_connect_configured(self) -> bool:
+        return self.github_app_configured and self.github_app_client_secret is not None
+
+    @property
+    def github_private_key(self) -> str | None:
+        secret = self.github_app_private_key_base64
+        return None if secret is None else _decode_private_key(secret.get_secret_value())
+
+    @property
+    def workspace_directory(self) -> Path:
+        return self.workspace_root or Path(tempfile.gettempdir()) / "cae-workspaces"
+
+    @model_validator(mode="after")
+    def _no_production_submission_before_analysis_exists(self) -> Self:
+        # Acquisition alone is not an analysis, and a submission spends quota. Phase 7 removes this.
+        if self.env == "production" and self.analysis_submission_enabled:
+            raise ValueError("analysis_submission_enabled stays off in production until Phase 7")
+        return self
 
     @field_validator("redis_key_prefix")
     @classmethod
@@ -299,6 +396,14 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.env == "production"
+
+
+def _decode_private_key(encoded: str) -> str | None:
+    try:
+        text = base64.b64decode("".join(encoded.split()), validate=True).decode("ascii")
+    except (binascii.Error, UnicodeDecodeError, ValueError):
+        return None
+    return text if "PRIVATE KEY-----" in text else None
 
 
 def _sslmode(url: str) -> str | None:

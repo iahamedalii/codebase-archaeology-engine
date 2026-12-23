@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "GitHub Codebase Archaeology Engine API",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "Phase 5 contract: health, readiness, the shared error envelope, the caller's own account, analyses and their jobs, and usage. Bearer access token from Supabase Auth. Submitting an analysis (POST /analyses and /analyses/{id}/retry) answers 503 SUBMISSION_UNAVAILABLE unless the deployment turns it on (CAE_ANALYSIS_SUBMISSION_ENABLED); until Phase 6 only local development does. The repository in a submission is given as owner and name in Phase 5; Phase 6 replaces it with URL and picker input (AM-12). Browser access from another origin is governed by an exact-origin CORS allowlist (CAE_CORS_ALLOWED_ORIGINS, ADR-0011). CORS is not authentication. Hand-maintained; the endpoint set is checked against the Flask URL map by backend/tests/test_openapi_contract.py."
   },
   "servers": [
@@ -197,7 +197,7 @@
             }
           },
           "429": {
-            "description": "QUOTA_EXCEEDED, RATE_LIMITED or ACTIVE_RUN_LIMIT. Retry-After is sent when a wait is known.",
+            "description": "QUOTA_EXCEEDED, RATE_LIMITED, ACTIVE_RUN_LIMIT or REPOSITORY_COOLDOWN. Retry-After is sent when a wait is known.",
             "content": {
               "application/json": {
                 "schema": {
@@ -228,6 +228,16 @@
           },
           "503": {
             "description": "SUBMISSION_UNAVAILABLE, QUEUE_FULL, SERVICE_UNAVAILABLE or SERVICE_NOT_CONFIGURED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "REPOSITORY_NOT_FOUND or REPOSITORY_TOO_LARGE.",
             "content": {
               "application/json": {
                 "schema": {
@@ -781,6 +791,440 @@
           }
         }
       }
+    },
+    "/analyses/{analysis_id}/files": {
+      "get": {
+        "operationId": "listAnalysisFiles",
+        "summary": "The run's file inventory: paths and reasons, never content.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          },
+          {
+            "name": "excluded",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page in path order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE, SERVICE_NOT_CONFIGURED or AUTH_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/connection": {
+      "get": {
+        "operationId": "getGitHubConnection",
+        "summary": "Whether the caller has connected GitHub.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE, SERVICE_NOT_CONFIGURED or AUTH_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "disconnectGitHub",
+        "summary": "Stop future access; saved results stay.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE, SERVICE_NOT_CONFIGURED or AUTH_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/connect": {
+      "post": {
+        "operationId": "beginGitHubConnect",
+        "summary": "The GitHub authorisation page to visit, with a single-use state.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where to go.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "authorize_url"
+                  ],
+                  "properties": {
+                    "authorize_url": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GITHUB_NOT_CONFIGURED, GITHUB_UNAVAILABLE or SERVICE_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/connect/complete": {
+      "post": {
+        "operationId": "completeGitHubConnect",
+        "summary": "Finish connecting with what GitHub sent back.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "state"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The connection.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GITHUB_NOT_CONFIGURED, GITHUB_UNAVAILABLE or SERVICE_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST or GITHUB_CONNECT_FAILED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/github/repositories": {
+      "get": {
+        "operationId": "listGitHubRepositories",
+        "summary": "Repositories the caller's installation may read.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Repositories.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubRepositoryList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GITHUB_NOT_CONFIGURED, GITHUB_UNAVAILABLE or SERVICE_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "GITHUB_NOT_CONNECTED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -945,17 +1389,17 @@
         "properties": {
           "repository": {
             "type": "object",
-            "required": [
-              "owner",
-              "name"
-            ],
             "additionalProperties": false,
+            "description": "Exactly one of the two.",
             "properties": {
-              "owner": {
-                "type": "string"
+              "url": {
+                "type": "string",
+                "maxLength": 300,
+                "description": "https://github.com/owner/name or owner/name. Never fetched as given."
               },
-              "name": {
-                "type": "string"
+              "github_repository_id": {
+                "type": "integer",
+                "description": "A repository of the caller's own GitHub connection."
               }
             }
           },
@@ -1041,7 +1485,9 @@
           "retry_of",
           "created_at",
           "job_id",
-          "job_state"
+          "job_state",
+          "repository",
+          "coverage"
         ],
         "properties": {
           "id": {
@@ -1112,6 +1558,23 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "owner/name"
+          },
+          "coverage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Coverage"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         }
@@ -1266,7 +1729,8 @@
         "type": "object",
         "required": [
           "analyses",
-          "entries"
+          "entries",
+          "submission_enabled"
         ],
         "properties": {
           "analyses": {
@@ -1333,6 +1797,223 @@
                 "created_at": {
                   "type": "string",
                   "format": "date-time"
+                }
+              }
+            }
+          },
+          "submission_enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Coverage": {
+        "type": "object",
+        "required": [
+          "version",
+          "commit",
+          "analysis",
+          "files",
+          "languages",
+          "history",
+          "submodules",
+          "lfs_pointers"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "analysis": {
+            "type": "string",
+            "enum": [
+              "not_available"
+            ]
+          },
+          "files": {
+            "type": "object",
+            "required": [
+              "total",
+              "included",
+              "excluded",
+              "excluded_by_reason",
+              "unsafe_paths"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "included": {
+                "type": "integer"
+              },
+              "excluded": {
+                "type": "integer"
+              },
+              "excluded_by_reason": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "unsafe_paths": {
+                "type": "integer"
+              }
+            }
+          },
+          "languages": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "history": {
+            "type": "object",
+            "required": [
+              "requested_depth",
+              "commits",
+              "truncated"
+            ],
+            "properties": {
+              "requested_depth": {
+                "type": "integer"
+              },
+              "commits": {
+                "type": "integer"
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            }
+          },
+          "submodules": {
+            "type": "integer"
+          },
+          "lfs_pointers": {
+            "type": "integer"
+          }
+        }
+      },
+      "InventoryFile": {
+        "type": "object",
+        "required": [
+          "path",
+          "kind",
+          "size_bytes",
+          "language",
+          "exclusion_reason"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "file",
+              "symlink",
+              "submodule"
+            ]
+          },
+          "size_bytes": {
+            "type": "integer"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exclusion_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FilePage": {
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryFile"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "GitHubConnection": {
+        "type": "object",
+        "required": [
+          "configured",
+          "connected",
+          "account_login",
+          "install_url"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "account_login": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "install_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "GitHubRepositoryList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "full_name",
+                "private",
+                "default_branch",
+                "size_kb"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "full_name": {
+                  "type": "string"
+                },
+                "private": {
+                  "type": "boolean"
+                },
+                "default_branch": {
+                  "type": "string"
+                },
+                "size_kb": {
+                  "type": "integer"
                 }
               }
             }

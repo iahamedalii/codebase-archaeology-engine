@@ -18,10 +18,16 @@ from werkzeug.exceptions import HTTPException
 from app.application.errors import (
     AccountSuspendedError,
     BacklogFullError,
+    GitHubConnectError,
+    GitHubNotConfiguredError,
+    GitHubNotConnectedError,
+    GitHubUnavailableError,
     IdempotencyConflictError,
     InvalidRequestError,
     QuotaExceededError,
     RateLimitedError,
+    RepositoryCooldownError,
+    RepositoryRejectedError,
     ResourceBusyError,
     ResourceNotFoundError,
     RetryNotAllowedError,
@@ -159,6 +165,27 @@ def _handle_unavailable_submission(_exc: SubmissionUnavailableError) -> Response
     )
 
 
+def _handle_rejected(exc: RepositoryRejectedError) -> Response:
+    # Code and message are fixed strings from our own code, safe to show.
+    return error_response(exc.code, str(exc), 422)
+
+
+def _handle_cooldown(exc: RepositoryCooldownError) -> Response:
+    response = error_response(
+        "REPOSITORY_COOLDOWN",
+        "This repository failed several times in a row. Check it, then try again later.",
+        429,
+    )
+    return _with_retry_after(response, exc.retry_after)
+
+
+def _handle_fixed(code: str, message: str, status: int) -> Callable[[Exception], Response]:
+    def handle(_exc: Exception) -> Response:
+        return error_response(code, message, status)
+
+    return handle
+
+
 def _handle_conflict(code: str, message: str) -> Callable[[Exception], Response]:
     def handle(_exc: Exception) -> Response:
         return error_response(code, message, 409)
@@ -198,6 +225,35 @@ def register_error_handlers(app: Flask) -> None:
     app.register_error_handler(BacklogFullError, _handle_backlog)
     app.register_error_handler(SubmissionUnavailableError, _handle_unavailable_submission)
     app.register_error_handler(InvalidRequestError, _handle_invalid)
+    app.register_error_handler(RepositoryRejectedError, _handle_rejected)
+    app.register_error_handler(RepositoryCooldownError, _handle_cooldown)
+    for error_type, code, message, status in (
+        (
+            GitHubNotConfiguredError,
+            "GITHUB_NOT_CONFIGURED",
+            "Connecting GitHub is not set up on this server.",
+            503,
+        ),
+        (
+            GitHubNotConnectedError,
+            "GITHUB_NOT_CONNECTED",
+            "Connect your GitHub account first.",
+            409,
+        ),
+        (
+            GitHubConnectError,
+            "GITHUB_CONNECT_FAILED",
+            "The GitHub connection could not be completed. Start it again.",
+            400,
+        ),
+        (
+            GitHubUnavailableError,
+            "GITHUB_UNAVAILABLE",
+            "GitHub could not be reached. Try again shortly.",
+            503,
+        ),
+    ):
+        app.register_error_handler(error_type, _handle_fixed(code, message, status))
     app.register_error_handler(
         IdempotencyConflictError,
         _handle_conflict(

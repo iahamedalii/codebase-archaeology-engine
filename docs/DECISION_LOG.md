@@ -2,7 +2,7 @@
 
 Authority: decisions here are hierarchy level 1 (Document 08 section 2). They refine, narrow, defer or complete the specification without editing it; the section-by-section mapping is in `tracking/SPEC_AMENDMENTS.md`.
 
-Updated 2026-12-17 (Phase 4 approved and Phase 5 authorized and implemented: D-049 to D-056). Earlier: 2026-12-14 (Phase 4 authorized and implemented: D-047, D-048). Earlier: Phase 3 approved: D-045; P-019 decided: D-046). Earlier update: 2026-12-11 (D-043, D-044). Earlier update: 2026-12-07 (Phase 2: D-029 to D-040). Earlier update: 2026-12-01 (Phase 0 approval). Numbering note: your 2026-12-01 message used P-003 to P-006 for some items; I record each decision by its content below. Your "P-006 remote repository" is D-008; my earlier "P-006 hosting cost" is answered by D-015.
+Updated 2026-12-22 (Phase 5 approved, Phase 6 authorized and planned: D-057, D-058). Earlier: 2026-12-17 (Phase 4 approved and Phase 5 authorized and implemented: D-049 to D-056). Earlier: 2026-12-14 (Phase 4 authorized and implemented: D-047, D-048). Earlier: Phase 3 approved: D-045; P-019 decided: D-046). Earlier update: 2026-12-11 (D-043, D-044). Earlier update: 2026-12-07 (Phase 2: D-029 to D-040). Earlier update: 2026-12-01 (Phase 0 approval). Numbering note: your 2026-12-01 message used P-003 to P-006 for some items; I record each decision by its content below. Your "P-006 remote repository" is D-008; my earlier "P-006 hosting cost" is answered by D-015.
 
 ## Decisions made by the user
 
@@ -64,6 +64,8 @@ Updated 2026-12-17 (Phase 4 approved and Phase 5 authorized and implemented: D-0
 | D-054 | 2026-12-17 | **Endpoints approved as listed** (ADR-0015 decision 12), `POST /analyses` off by default via `CAE_ANALYSIS_SUBMISSION_ENABLED`, `DELETE /analyses/{id}` included. | User |
 | D-055 | 2026-12-17 | **Sandbox permission for Phase 5:** `alembic upgrade`, `check` and `downgrade` on a throwaway PostgreSQL, and a throwaway `redis-server` for manual dispatcher and worker smoke tests; all automated test suites left to you. Redis Cloud deferred to Phase 6. Windows must work for `scripts/dev.py` and the Phase 5 tests (answered by ADR-0015 decision 8). | User |
 | D-056 | 2026-12-17 | Delegated Phase 5 choices (ADR-0015): RQ 3.1 with JSON messages; lease 60 s, heartbeat 15 s, 3 attempts, 30 min run ceiling, backoff 10 s doubling to 300 s with jitter, dispatch poll 2 s, redelivery after 300 s (all configuration, provisional until measured in Phases 6 and 7); admission: 1 active run per account, backlog 20, 6 submissions per minute per account; the API sets only the cancel request; `queue` and `worker` readiness checks are advisory; module `workers` and `integrations` added to the boundary test; Compose `redis` (port 63790) and a `worker` profile; CI gets a Redis service. | Builder |
+| D-057 | 2026-12-22 | **Phase 5 approved; Phase 6 (repository acquisition) authorized,** plan first: no Phase 6 code before your go-ahead. You run all tests; the builder may use `alembic`, a throwaway PostgreSQL and Redis, and `git` against local fixture repositories for manual smoke checks. No paid service without approval (D-029). | User message | TE-049, TE-050 |
+| D-058 | 2026-12-22 | **Phase 6 plan approved** (resolves P-013, the installation-ownership design): hosting option A (no paid or hosted worker; local Docker capped at 512 MB; D-050 amended, decided in Phase 7 with measurements); GitHub App personal-account installations only; production submission off until Phase 7; a small Repositories page and privacy notice; bare acquisition without checkout; limits 200 MB, 500 MB disk, 20,000 files, 1 MB per file, 5 minutes, 100 commits; fix KI-35 and KI-37. | User message | ADR-0016, ADR-0017, AM-13 |
 
 ## Decisions pending from the user
 
@@ -71,7 +73,6 @@ None are needed for the current phase. The items below are not needed until thei
 
 | ID | Decision | Needed by | Recommendation / status |
 |---|---|---|---|
-| P-013 | GitHub App installation-ownership design (SI-12) | Start of Phase 6 | Validation is mandatory (D-014); I will propose the design as an ADR for approval. |
 | P-012 | Snapshot/run comparison and "reports" in or out of scope (SI-09, SI-10) | Phase 8 | Confirm scope; I will not invent it. |
 
 ## Closed pending items

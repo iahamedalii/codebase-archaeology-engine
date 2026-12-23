@@ -1,6 +1,13 @@
 export { ApiError } from "./errors";
 export {
+  beginGitHubConnect,
   cancelJob,
+  completeGitHubConnect,
+  disconnectGitHub,
+  getGitHubConnection,
+  isGitHubUrl,
+  listAnalysisFiles,
+  listGitHubRepositories,
   deleteAnalysis,
   getAnalysis,
   getCurrentUser,
@@ -15,6 +22,11 @@ export {
 export type {
   Analysis,
   CancelResult,
+  Coverage,
+  FilePage,
+  GitHubConnection,
+  GitHubRepository,
+  InventoryFile,
   CurrentUser,
   Health,
   JobStage,

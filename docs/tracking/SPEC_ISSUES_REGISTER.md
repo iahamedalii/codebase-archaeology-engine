@@ -23,7 +23,7 @@ Priority guide: items needed by Phase 0-2 first; items that shape the data model
 | SI-09 | open | P-012 |
 | SI-10 | open | P-012 |
 | SI-11 | narrowed | Narrowed by D-010 (AM-01): no search over whole-file bodies; confirm at Phase 10 design |
-| SI-12 | decided | D-014 / AM-05: validation is mandatory; design ADR at start of Phase 6 (P-013) |
+| SI-12 | decided | D-014 / AM-05: validation is mandatory; design ADR at start of Phase 6 (P-013); done in ADR-0016 |
 | SI-13 | decided (Phase 2 evaluation done; Phase 5 gate open) | D-015 / AM-06, superseded in part by D-029 to D-034 / AM-10: free hosting for Phases 2 to 4, reassessment before Phase 5; worker host still to be decided with measured RAM |
 | SI-14 | decided | D-016 / AM-06: keep Neo4j; design obligations recorded; capacity evaluated at deployment |
 | SI-15 | open | Informational; connection budget in Phase 5 |

@@ -16,9 +16,10 @@ State machine (``queued`` is also where a retry waits for its delay):
 
 import logging
 import random
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -29,6 +30,7 @@ from app.application.job_errors import (
     TransientJobError,
 )
 from app.application.quota import QuotaService
+from app.persistence import files as file_rows
 from app.persistence import jobs
 from app.persistence.database import Database
 from app.persistence.models import (
@@ -175,6 +177,30 @@ class JobLifecycle:
                 raise LeaseLostError
             if not jobs.record_commit(session, claim.run_id, commit):
                 raise LeaseLostError
+
+    def record_inventory(
+        self,
+        claim: ClaimedJob,
+        files: Sequence[Mapping[str, Any]],
+        coverage: Mapping[str, Any],
+        *,
+        visibility: str | None = None,
+        provider_repo_id: int | None = None,
+    ) -> None:
+        """Store what the commit contains, all of it or none of it."""
+        with self._database.transaction() as session:
+            lock_by_id(session, claim.owner_id)
+            if not jobs.renew_lease(session, claim.attempt_id, self._policy.lease):
+                raise LeaseLostError
+            source_id = jobs.run_source_id(session, claim.run_id)
+            if source_id is None:
+                raise LeaseLostError
+            file_rows.insert_files(session, claim.run_id, files)
+            file_rows.set_coverage(session, claim.run_id, coverage)
+            if visibility is not None and provider_repo_id is not None:
+                file_rows.set_source_facts(
+                    session, source_id, visibility=visibility, provider_repo_id=provider_repo_id
+                )
 
     def succeed(self, claim: ClaimedJob) -> None:
         with self._database.transaction() as session:

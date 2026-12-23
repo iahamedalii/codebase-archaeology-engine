@@ -139,7 +139,7 @@ Then run the smoke test. To use a different identity without changing code, pass
 
 ## 8. Proxy-chain procedure (before any feature relies on client IP addresses)
 
-Goal: find out, with controlled tests, how Render and any proxies in front of it present the client address, so that `CAE_TRUSTED_PROXY_COUNT` can be set safely later (ADR-0011). **Until you complete this and the result is recorded in ADR-0011, the count stays 0**, and a single experiment is never enough. You need two networks with different public IP addresses (for example home Wi-Fi and a phone hotspot). Do this before Phase 5 (rate limits) at the latest.
+Goal: find out, with controlled tests, how Render and any proxies in front of it present the client address, so that `CAE_TRUSTED_PROXY_COUNT` can be set safely later (ADR-0011). **Until you complete this and the result is recorded in ADR-0011, the count stays 0**, and a single experiment is never enough. You need two networks with different public IP addresses (for example home Wi-Fi and a phone hotspot). Do this before analysis submission opens to real users (Phase 7, D-053).
 
 1. In Render, add `CAE_LOG_FORWARDED_HEADERS=true` to the service environment and let it restart.
 2. On network A, note your public IP (any "what is my IP" page), then run:
@@ -200,9 +200,11 @@ Current cost: **$0**. Nothing paid may be enabled without your explicit approval
 
 ## 13. Known limits of this deployment
 
-Sleeps when idle; may restart anytime; ephemeral disk; no Content-Security-Policy yet (KI-08); stale-tab asset behaviour during rollout (KI-10); no monitoring or alerting beyond provider logs; single environment (no staging); the proxy chain is not established (ADR-0011); free-tier terms can change, so re-verify before relying on them.
+Sleeps when idle; may restart anytime; ephemeral disk; stale-tab asset behaviour during rollout (KI-10); no monitoring or alerting beyond provider logs; single environment (no staging); the proxy chain is not established (ADR-0011); free-tier terms can change, so re-verify before relying on them.
 
-## 9. The worker and Redis: not deployed yet (Phase 5, D-050)
+## 14. The worker and Redis: not deployed (D-050, amended by D-058)
+
+**Phase 6:** still nothing hosted. The image now includes git. The decision moves to Phase 7, with memory measured in the 512 MB local container. Migration `0004` is applied by the Deploy workflow. The five optional `CAE_GITHUB_APP_*` values are described in `GITHUB_APP_SETUP.md`.
 
 Nothing here is active. `render.yaml` still contains only the free API, and a guard test keeps it that way, because syncing a Blueprint that contains a worker would create a billed service (D-029). The decision is taken at the start of Phase 6, with measured memory during clone and parse, and needs your approval of any cost.
 

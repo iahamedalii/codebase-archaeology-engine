@@ -2,7 +2,7 @@
 
 from flask import Blueprint
 
-from app.api.v1 import analyses, health, jobs, usage, users
+from app.api.v1 import analyses, github, health, jobs, usage, users
 
 api_v1 = Blueprint("api_v1", __name__)
 api_v1.register_blueprint(health.bp)
@@ -10,3 +10,4 @@ api_v1.register_blueprint(users.bp)
 api_v1.register_blueprint(analyses.bp)
 api_v1.register_blueprint(jobs.bp)
 api_v1.register_blueprint(usage.bp)
+api_v1.register_blueprint(github.bp)

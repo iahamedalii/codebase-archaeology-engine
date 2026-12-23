@@ -95,6 +95,12 @@ CLEANUP_TARGETS = (TARGET_RUN, TARGET_SOURCE, TARGET_ACCOUNT)
 CLEANUP_STORES = ("postgres", "neo4j", "redis", "workspace", "auth_identity")
 CLEANUP_STEP_STATUSES = ("pending", "done", "failed")
 
+CONNECTION_ACTIVE = "active"
+CONNECTION_DISCONNECTED = "disconnected"
+CONNECTION_STATUSES = (CONNECTION_ACTIVE, CONNECTION_DISCONNECTED)
+
+FILE_KINDS = ("file", "symlink", "submodule")
+
 
 def _one_of(column: str, values: tuple[str, ...]) -> str:
     listed = ", ".join(f"'{value}'" for value in values)
@@ -413,7 +419,7 @@ class GraphProjection(Base):
 
 
 class AnalysisFile(Base):
-    """A file seen by a run. Phase 7 adds size, language and exclusion columns."""
+    """A file seen by a run: what it is, and if it was left out of analysis, why. No content."""
 
     __tablename__ = "analysis_files"
     __table_args__ = (
@@ -425,6 +431,8 @@ class AnalysisFile(Base):
             r"and path !~ '(^/)|(^|/)\.\.(/|$)' and strpos(path, chr(92)) = 0",
             name="path",
         ),
+        CheckConstraint(_one_of("kind", FILE_KINDS), name="kind"),
+        CheckConstraint("size_bytes >= 0", name="size"),
     )
 
     id: Mapped[UUID] = _uuid_pk()
@@ -432,6 +440,11 @@ class AnalysisFile(Base):
         ForeignKey(f"{SCHEMA}.analysis_runs.id", ondelete="CASCADE")
     )
     path: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(16), server_default="file")
+    size_bytes: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    language: Mapped[str | None] = mapped_column(String(32))
+    # Null means the file will be analysed.
+    exclusion_reason: Mapped[str | None] = mapped_column(String(32))
 
 
 class SourceSnippet(Base):
@@ -577,3 +590,51 @@ class CleanupStep(Base):
     next_attempt_at: Mapped[datetime] = _created_at()
     completed_at: Mapped[datetime | None] = _timestamp()
     last_error_code: Mapped[str | None] = mapped_column(String(64))
+
+
+# --- GitHub App connections (ADR-0016) -----------------------------------------------------------
+
+
+class GitHubConnection(Base):
+    """One person's GitHub App installation on their own account, proven by GitHub itself.
+
+    Disconnecting empties the GitHub identifiers and keeps the row (the API never deletes rows).
+    """
+
+    __tablename__ = "github_connections"
+    __table_args__ = (
+        CheckConstraint(_one_of("status", CONNECTION_STATUSES), name="status"),
+        CheckConstraint(
+            "(status = 'active') = (installation_id is not null and account_id is not null "
+            "and account_login is not null)",
+            name="identity",
+        ),
+    )
+
+    id: Mapped[UUID] = _uuid_pk()
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE"), unique=True
+    )
+    status: Mapped[str] = mapped_column(String(16))
+    installation_id: Mapped[int | None] = mapped_column(BigInteger)
+    account_id: Mapped[int | None] = mapped_column(BigInteger)
+    account_login: Mapped[str | None] = mapped_column(String(39))
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = _created_at()
+
+
+class GitHubConnectState(Base):
+    """A single-use, short-lived secret that ties GitHub's redirect to the person who started it.
+
+    Only its hash is stored.
+    """
+
+    __tablename__ = "github_connect_states"
+    __table_args__ = (Index("ix_github_connect_states_user_id", "user_id", "expires_at"),)
+
+    id: Mapped[UUID] = _uuid_pk()
+    user_id: Mapped[UUID] = mapped_column(ForeignKey(f"{SCHEMA}.users.id", ondelete="CASCADE"))
+    state_sha256: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    consumed_at: Mapped[datetime | None] = _timestamp()
+    created_at: Mapped[datetime] = _created_at()

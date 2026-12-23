@@ -2,13 +2,11 @@
 
 import logging
 import os
-import tempfile
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
-from pathlib import Path
 from socket import gethostname
 from uuid import uuid4
 
@@ -17,9 +15,9 @@ from redis import Redis
 from app.application.cleanup_executor import CleanupExecutor, StoreCleaner
 from app.application.dispatch import Dispatcher
 from app.application.job_lifecycle import JobLifecycle
-from app.application.job_runner import HandlerRegistry, JobRunner
+from app.application.job_runner import Handler, HandlerRegistry, JobContext, JobRunner
 from app.application.quota import QuotaService
-from app.composition import build_job_policy, build_quota_policies
+from app.composition import build_acquisition, build_job_policy, build_quota_policies
 from app.config import Settings
 from app.integrations import redis_queue
 from app.integrations.workspace import WorkspaceCleaner
@@ -83,23 +81,28 @@ class WorkerRuntime:
     presence: redis_queue.WorkerPresence
     stop: StopFlag
     publisher: redis_queue.RqPublisher
+    workspaces: WorkspaceCleaner
 
     def close(self) -> None:
         self.database.dispose()
         self.redis.close()
 
 
-def default_registry(settings: Settings) -> HandlerRegistry:
+def default_registry(settings: Settings, acquisition: Handler) -> HandlerRegistry:
     """The kinds of job this deployment can do.
 
-    Phase 6 and 7 register the real analysis here. Until then nothing is registered in production,
-    so a production worker fails an analysis job as the platform's fault and refunds it. In
-    development only, the rehearsal handler walks the stages so the lifecycle can be watched.
+    An analysis job copies and lists the repository (Phase 6); Phase 7 adds what follows. In
+    development only, a run created by ``app.workers.rehearse`` goes to the rehearsal stand-in,
+    so the lifecycle's failure paths can still be watched.
     """
-    handlers: dict[str, Callable[..., None]] = {}
-    if settings.rehearsal_allowed:
-        handlers["analysis"] = rehearsal_handler
-    return HandlerRegistry(handlers)
+
+    def analysis(context: JobContext) -> None:
+        if settings.rehearsal_allowed and context.claim.config.get("rehearsal") is True:
+            rehearsal_handler(context)
+        else:
+            acquisition(context)
+
+    return HandlerRegistry({"analysis": analysis})
 
 
 def build_runtime(
@@ -107,6 +110,7 @@ def build_runtime(
     *,
     worker_id: str | None = None,
     registry: HandlerRegistry | None = None,
+    stop: StopFlag | None = None,
 ) -> WorkerRuntime:
     if settings.runtime_database_url is None or settings.redis_url is None:
         raise RuntimeError("a worker needs CAE_DATABASE_URL and CAE_REDIS_URL")
@@ -118,7 +122,7 @@ def build_runtime(
     quota = QuotaService(database, build_quota_policies(settings))
     lifecycle = JobLifecycle(database, quota, policy)
     presence = redis_queue.WorkerPresence(connection, namespace, worker)
-    stop = StopFlag(presence)
+    stop = stop or StopFlag(presence)
     queue = redis_queue.queue_for(connection, namespace, settings.queue_name)
     # RQ's own hard stop sits above the cooperative deadline and the shutdown grace.
     hard_timeout = int(policy.max_runtime.total_seconds()) + settings.shutdown_grace_seconds + 60
@@ -126,22 +130,22 @@ def build_runtime(
     cleaners: dict[str, StoreCleaner] = {
         "redis": redis_queue.RedisRunCleaner(connection, namespace)
     }
-    # Phase 6 puts checkouts here. Until then it does not exist and removal finds nothing.
-    workspace_root = settings.workspace_root or Path(tempfile.gettempdir()) / "cae-workspaces"
-    cleaners["workspace"] = WorkspaceCleaner(workspace_root)
+    workspaces = WorkspaceCleaner(settings.workspace_directory)
+    cleaners["workspace"] = workspaces
+    if registry is None:
+        registry = default_registry(settings, build_acquisition(settings, database))
     return WorkerRuntime(
         settings=settings,
         database=database,
         redis=connection,
         lifecycle=lifecycle,
-        runner=JobRunner(
-            lifecycle, registry or default_registry(settings), policy, worker_id=worker, stop=stop
-        ),
+        runner=JobRunner(lifecycle, registry, policy, worker_id=worker, stop=stop),
         dispatcher=Dispatcher(database, publisher, redelivery_after=policy.redelivery_after),
         cleanup=CleanupExecutor(database, cleaners),
         presence=presence,
         stop=stop,
         publisher=publisher,
+        workspaces=workspaces,
     )
 
 
@@ -178,6 +182,12 @@ class Supervisor(threading.Thread):
             self._last_slow = time.monotonic()
             self._safely("redeliver", runtime.dispatcher.redeliver_stale)
             self._safely("cleanup", runtime.cleanup.run_due)
+            self._safely("workspaces", self._sweep_workspaces)
+
+    def _sweep_workspaces(self) -> None:
+        """Remove copies a killed process left behind: older than any job may run."""
+        limit = self._runtime.settings.job_max_runtime_seconds + 600
+        self._runtime.workspaces.sweep(older_than_seconds=limit)
 
     @staticmethod
     def _safely(name: str, task: Callable[[], object]) -> None:

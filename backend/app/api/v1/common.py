@@ -34,6 +34,8 @@ def run_json(run: RunSummary) -> dict[str, object]:
         "repository_source_id": str(run.source_id),
         "revision": {"type": run.revision_type, "name": run.revision_name},
         "resolved_commit": run.resolved_commit,
+        "repository": run.repository,
+        "coverage": None if run.coverage is None else dict(run.coverage),
         "engine_version": run.engine_version,
         "status": run.core_status,
         "retry_of": None if run.retry_of_run_id is None else str(run.retry_of_run_id),

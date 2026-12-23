@@ -90,3 +90,12 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | AC-20 | Deployment operational for the defined target environment | P2, P14 | NOT STARTED | - |
 | AC-21 | Documentation sufficient to run and maintain the project | Every phase, P14 | NOT STARTED | - |
 | AC-22 | All phases passed gates and final user verification | P14 | NOT STARTED | - |
+
+## Phase 6 (implemented, awaiting verification)
+| Requirement | Where | Evidence |
+|---|---|---|
+| FR-01 submission, validation, target resolution | `repository_input.py`, `connections.py`, `git_client.py` | `test_inventory.py`, `test_git_client.py` |
+| PRD s5, FR-15: GitHub App access, scoped and revocable | ADR-0016 | `test_github_connections.py`, `test_github_client.py` |
+| Doc 03 s8, PRD s15.3: bounded acquisition, exclusions, cleanup, no execution | ADR-0017 | `test_acquisition.py`, `test_git_client.py` |
+| Doc 05 s6: picker and submission | `features/repositories/` | `repositories.test.tsx` |
+| Doc 06 s9 gate: real public, private, invalid repositories | | PHASE_6_VERIFICATION D (yours) |

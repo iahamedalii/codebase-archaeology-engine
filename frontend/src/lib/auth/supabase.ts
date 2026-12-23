@@ -31,7 +31,8 @@ export function createSupabaseGateway(config: AuthConfig): AuthGateway {
     flowType: "pkce",
     persistSession: true,
     autoRefreshToken: true,
-    detectSessionInUrl: true,
+    // GitHub's repository connection also returns with ?code=; that one is not Supabase's.
+    detectSessionInUrl: !window.location.pathname.startsWith("/github/"),
   });
   return {
     subscribe(listener) {

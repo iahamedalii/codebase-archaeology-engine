@@ -3,6 +3,7 @@
 from flask import Blueprint, Response, jsonify
 
 from app.api.auth import current_account, require_account
+from app.api.context import get_settings
 from app.api.v1.common import require_services
 
 bp = Blueprint("usage", __name__)
@@ -15,6 +16,7 @@ def usage() -> Response:
     quota = overview.quota
     return jsonify(
         {
+            "submission_enabled": get_settings().analysis_submission_enabled,
             "analyses": {
                 "limit": quota.limit,
                 "used": quota.used,

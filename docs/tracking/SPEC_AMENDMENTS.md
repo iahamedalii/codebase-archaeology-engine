@@ -74,3 +74,9 @@ Implemented by ADR-0007: no component or icon library; Tailwind defaults cleared
 - **Original text affected:** Doc 04 s6.3 and s7.1 (analysis creation takes `repository_source_id`); Doc 04 s7.2 (job status fields); Doc 04 s6.1 and Doc 03 s11 (health and readiness); Doc 03 s12 (cancellation finalised by the API for queued jobs).
 - **Effective rule:** in Phase 5 an analysis is submitted with `repository: {owner, name}` (Phase 6 replaces it with URL and picker input); the job status adds `attempt`, `max_attempts`, `retry_at`, `finished_at`, `kind` is internal; `/ready` may report an advisory check as `degraded` without failing; a cancel request never finalises a job in the API, the worker or supervisor does; `POST /analyses` and its retry answer 503 `SUBMISSION_UNAVAILABLE` unless the deployment enables them.
 - **Downstream:** OpenAPI 0.2.0; frontend types; Phase 6 amends the submission body.
+
+### AM-13 - Acquisition without a checkout; analysis submission shape
+- **Decision / ADR:** D-058 / ADR-0016, ADR-0017. **Type:** Decides + Narrows.
+- **Original text affected:** Doc 03 s3 and s8 ("temporary checkout"); Doc 03 s4.2 (callback carries installation context); Doc 04 s7.1 (request body); Doc 06 s9.
+- **Effective rule:** a bare fetch, never a checkout. The installation id from GitHub's redirect is ignored. A submission is `repository: {url}` or `{github_repository_id}`; a commit is the full hash. Until Phase 7 a completed run means acquired and listed, and production refuses to enable submission.
+- **Downstream:** OpenAPI 0.3.0; frontend types; Phase 7 reads from git's object store.

@@ -12,10 +12,12 @@ ALLOWED: dict[str, set[str]] = {
     "observability": set(),
     "auth": set(),
     "persistence": set(),
-    "application": {"auth", "persistence", "observability"},
+    # Pure rules about repository content.
+    "analysis": set(),
+    "application": {"analysis", "auth", "persistence", "observability"},
     "api": {"config", "observability", "auth", "application"},
-    # Adapters to Redis and the filesystem. They implement interfaces the application defines.
-    "integrations": {"application"},
+    # Adapters to Redis, git, GitHub and the filesystem. They implement the application's ports.
+    "integrations": {"analysis", "application"},
     # The worker process: composition roots may reach every layer below them.
     "workers": {
         "config",

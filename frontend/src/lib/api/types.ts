@@ -1,5 +1,5 @@
 /**
- * Hand-written mirror of backend/openapi/openapi.json (Phases 1 to 5). `operations.test.ts` fails if the
+ * Hand-written mirror of backend/openapi/openapi.json (Phases 1 to 6). `operations.test.ts` fails if the
  * set of operations here drifts from the contract. A generator (e.g. openapi-typescript) is deferred:
  * its current release requires TypeScript 5, while this project pins TypeScript 6 (see ADR-0008).
  */
@@ -79,6 +79,54 @@ export interface Analysis {
   created_at: string;
   job_id: string | null;
   job_state: string | null;
+  /** "owner/name". */
+  repository: string | null;
+  /** What the run looked at and left out. Null until the inventory is stored. */
+  coverage: Coverage | null;
+}
+
+export interface Coverage {
+  files: {
+    total: number;
+    included: number;
+    excluded: number;
+    excluded_by_reason: Record<string, number>;
+    unsafe_paths: number;
+  };
+  languages: Record<string, number>;
+  history: { requested_depth: number; commits: number; truncated: boolean };
+  submodules: number;
+  lfs_pointers: number;
+}
+
+export interface InventoryFile {
+  path: string;
+  kind: "file" | "symlink" | "submodule";
+  size_bytes: number;
+  language: string | null;
+  /** Null means the file will be analysed. */
+  exclusion_reason: string | null;
+}
+
+export interface FilePage {
+  items: InventoryFile[];
+  next_cursor: string | null;
+}
+
+export interface GitHubConnection {
+  /** False when this server has no GitHub App, so nothing can be connected. */
+  configured: boolean;
+  connected: boolean;
+  account_login: string | null;
+  install_url: string | null;
+}
+
+export interface GitHubRepository {
+  id: number;
+  full_name: string;
+  private: boolean;
+  default_branch: string;
+  size_kb: number;
 }
 
 export type SubmitOutcome = "created" | "replayed" | "already_active" | "already_completed";
@@ -92,7 +140,7 @@ export interface SubmitAccepted {
 }
 
 export interface SubmitRequest {
-  repository: { owner: string; name: string };
+  repository: { url: string } | { github_repository_id: number };
   revision?: { type: "default_branch" | "branch" | "tag" | "commit"; name?: string | null };
   reanalyze?: boolean;
 }
@@ -112,6 +160,7 @@ export interface UsageEntry {
 }
 
 export interface Usage {
+  submission_enabled: boolean;
   analyses: {
     limit: number;
     used: number;

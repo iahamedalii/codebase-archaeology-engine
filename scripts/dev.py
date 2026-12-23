@@ -20,9 +20,11 @@ Run `setup` once; use `api` and `web` in two terminals. Nothing here needs bash.
 import argparse
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -145,13 +147,53 @@ def _local_service_env() -> dict[str, str]:
     return env
 
 
+def _run_stoppable(cmd: list[str], cwd: Path, env: dict[str, str]) -> None:
+    """Windows: pass Ctrl+C on to the worker as Ctrl+Break, which always reaches it (KI-36).
+
+    The worker gets its own process group, and this script turns a key press into the event RQ
+    listens for. First press: hand the job back and exit. Second: force. Third: kill.
+    """
+    if sys.platform != "win32":  # also tells the type checker which names below exist
+        return
+    import ctypes
+
+    ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)  # undo an inherited "ignore Ctrl+C"
+    presses: list[int] = []
+
+    def pressed(signum: int, _frame: object) -> None:
+        presses.append(signum)
+
+    signal.signal(signal.SIGINT, pressed)
+    signal.signal(signal.SIGBREAK, pressed)
+    print(f"\n> ({cwd.relative_to(ROOT)}) {' '.join(cmd)}", flush=True)
+    process = subprocess.Popen(
+        cmd, cwd=cwd, env={**os.environ, **env}, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP
+    )
+    handled = 0
+    while process.poll() is None:
+        time.sleep(0.2)
+        if len(presses) > handled:
+            handled = len(presses)
+            if handled >= 3:
+                process.kill()
+            else:
+                print("stopping the worker (press Ctrl+C again to force)", flush=True)
+                process.send_signal(signal.CTRL_BREAK_EVENT)
+    if process.returncode not in (0, None) and not presses:
+        sys.exit(process.returncode)
+
+
 def worker() -> None:
     """On Windows RQ cannot fork, so jobs run inside this process (SimpleWorker); in Docker or on
     Linux and macOS the worker forks a child per job. The job code is the same either way."""
     py = require_venv()
     if not local_port_is_up(LOCAL_REDIS_PORT):
         sys.exit("Redis is not running. Start it with: python scripts/dev.py redis")
-    run([py, "-m", "app.workers"], BACKEND, _local_service_env())
+    command = [py, "-m", "app.workers"]
+    if sys.platform == "win32":
+        _run_stoppable(command, BACKEND, _local_service_env())
+    else:
+        run(command, BACKEND, _local_service_env())
 
 
 def worker_docker() -> None:

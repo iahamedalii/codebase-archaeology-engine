@@ -79,18 +79,31 @@ def test_the_redis_key_prefix_is_restricted(prefix: str) -> None:
         Settings(_env_file=None, redis_key_prefix=prefix)
 
 
+def _dispatched(settings: Settings, config: dict[str, object]) -> list[str]:
+    """Run the registered analysis handler and say whether it reached the real acquisition."""
+    used: list[str] = []
+    registry = default_registry(settings, lambda _context: used.append("acquisition"))
+    registry.handlers["analysis"](cast(JobContext, _Context(config)))
+    return used
+
+
 @pytest.mark.parametrize(("env", "allowed"), [("development", True), ("test", False)])
 def test_the_rehearsal_handler_is_allowed_only_in_development(env: str, allowed: bool) -> None:
     s = Settings(_env_file=None, env=env)
+
     assert s.rehearsal_allowed is allowed
-    assert ("analysis" in default_registry(s).handlers) is allowed
+    assert (_dispatched(s, {"rehearsal": True, "stage_seconds": 0}) == []) is allowed
 
 
-def test_production_never_registers_the_rehearsal_handler() -> None:
+def test_an_ordinary_run_is_acquired_even_in_development() -> None:
+    assert _dispatched(Settings(_env_file=None, env="development"), {}) == ["acquisition"]
+
+
+def test_production_never_runs_the_rehearsal_handler() -> None:
     s = Settings(_env_file=None, **PRODUCTION)
 
     assert s.rehearsal_allowed is False
-    assert default_registry(s).handlers == {}  # nothing is registered until Phase 6 and 7
+    assert _dispatched(s, {"rehearsal": True}) == ["acquisition"]
 
 
 # --- the rehearsal handler itself ----------------------------------------------------------------

@@ -62,3 +62,35 @@ class BacklogFullError(Exception):
 
 class SubmissionUnavailableError(Exception):
     """Submitting analyses is switched off in this deployment (CAE_ANALYSIS_SUBMISSION_ENABLED)."""
+
+
+class RepositoryRejectedError(Exception):
+    """The repository cannot be accepted. ``code`` and the message are safe to show."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class RepositoryCooldownError(Exception):
+    """This repository failed several times in a row for reasons of its own (ADR-0005)."""
+
+    def __init__(self, *, retry_after: int) -> None:
+        super().__init__("repository in cooldown")
+        self.retry_after = max(1, retry_after)
+
+
+class GitHubNotConfiguredError(Exception):
+    pass
+
+
+class GitHubNotConnectedError(Exception):
+    pass
+
+
+class GitHubConnectError(Exception):
+    """The connection attempt cannot be trusted or completed. Start it again."""
+
+
+class GitHubUnavailableError(Exception):
+    pass

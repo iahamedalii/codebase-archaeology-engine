@@ -9,6 +9,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /srv/backend
 
+# git copies repositories in the worker (ADR-0017). The API serves from the same image.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 # Dependencies first, so this layer is cached until the lock file changes.
 COPY backend/requirements.txt ./
 RUN pip install -r requirements.txt

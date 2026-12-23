@@ -53,6 +53,9 @@ services:
     healthcheck:
       disable: true
     stop_grace_period: 40s
+    # The size of the smallest paid worker considered (ADR-0017): measure inside this limit.
+    mem_limit: 512m
+    memswap_limit: 512m
     depends_on:
       db:
         condition: service_healthy

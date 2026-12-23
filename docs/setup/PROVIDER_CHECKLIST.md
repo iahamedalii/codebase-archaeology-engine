@@ -50,3 +50,7 @@ Keep this in your password manager or private notes, not in the repository: prov
 - Supabase connection modes: from an IPv4-only host such as Render use the session pooler on port 5432 (<https://supabase.com/docs/guides/database/connecting-to-postgres>).
 - Supabase signing keys are asymmetric and the default is moving between ES256 and Ed25519 (<https://github.com/supabase/supabase/pull/52704>); the API accepts ES256, RS256 and EdDSA.
 - Free projects pause after about a week without activity (secondary sources).
+
+## Phase 6
+- [ ] GitHub App (development): `GITHUB_APP_SETUP.md`. Values: `CAE_GITHUB_APP_CLIENT_ID`, `_CLIENT_SECRET`, `_PRIVATE_KEY_BASE64`, `_SLUG`, `_CALLBACK_URL`. No cost.
+- [ ] GitHub App (production), optional.

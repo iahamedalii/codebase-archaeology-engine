@@ -30,4 +30,10 @@ do $$ begin
     grant select on app.job_attempts, app.graph_projections, app.analysis_files,
       app.source_snippets to cae_app;
   end if;
+  if to_regclass('app.github_connections') is not null then
+    grant select, insert on app.github_connections, app.github_connect_states to cae_app;
+    grant update (status, installation_id, account_id, account_login, updated_at)
+      on app.github_connections to cae_app;
+    grant update (consumed_at) on app.github_connect_states to cae_app;
+  end if;
 end $$;

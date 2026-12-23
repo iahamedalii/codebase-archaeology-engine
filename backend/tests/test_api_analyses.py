@@ -17,7 +17,7 @@ from identity_provider import LocalIdentityProvider
 
 # Nothing listens on port 1: a Redis that is configured but unreachable.
 NO_REDIS = "redis://127.0.0.1:1/0"
-BODY = {"repository": {"owner": "octo", "name": "widgets"}}
+BODY = {"repository": {"url": "https://github.com/octo/widgets"}}
 Headers = Callable[..., dict[str, str]]
 
 
@@ -83,7 +83,7 @@ def headers(idp: LocalIdentityProvider) -> Headers:
 def _submit(client: FlaskClient, headers: dict[str, str], name: str = "widgets") -> Any:
     return client.post(
         "/api/v1/analyses",
-        json={"repository": {"owner": "octo", "name": name}},
+        json={"repository": {"url": f"octo/{name}"}},
         headers=headers,
     )
 
@@ -181,11 +181,13 @@ def test_the_same_key_for_a_different_request_is_a_conflict(
     "payload",
     [
         {},
-        {"repository": {"owner": "octo"}},
-        {"repository": {"owner": "octo", "name": "w"}, "unexpected": True},
-        {"repository": {"owner": "octo", "name": "w"}, "revision": {"type": "tag"}},
-        {"repository": {"owner": "oct/o", "name": "w"}},
-        {"repository": {"owner": 5, "name": "w"}},
+        {"repository": {}},
+        {"repository": {"url": "octo/w", "github_repository_id": 1}},
+        {"repository": {"url": "octo/w"}, "unexpected": True},
+        {"repository": {"url": "octo/w"}, "revision": {"type": "tag"}},
+        {"repository": {"url": "https://example.com/octo/w"}},
+        {"repository": {"owner": "octo", "name": "w"}},
+        {"repository": {"github_repository_id": "5"}},
     ],
 )
 def test_an_invalid_submission_is_a_400_that_does_not_echo_the_input(

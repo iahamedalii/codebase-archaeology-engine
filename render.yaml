@@ -37,3 +37,16 @@ services:
       # SECRET: the session pooler connection string for the least-privilege cae_app role.
       - key: CAE_DATABASE_URL
         sync: false
+      # Phase 6 (ADR-0016): the GitHub App for repository access. All five or none; entered in the
+      # Render dashboard. The client secret and private key are SECRETS.
+      - key: CAE_GITHUB_APP_CLIENT_ID
+        sync: false
+      - key: CAE_GITHUB_APP_CLIENT_SECRET
+        sync: false
+      - key: CAE_GITHUB_APP_PRIVATE_KEY_BASE64
+        sync: false
+      - key: CAE_GITHUB_APP_SLUG
+        sync: false
+      - key: CAE_GITHUB_APP_CALLBACK_URL
+        sync: false
+

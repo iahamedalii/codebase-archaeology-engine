@@ -16,14 +16,19 @@ from sqlalchemy.orm import Session
 
 from app.persistence.models import (
     ACTIVE_JOB_STATES,
+    CORE_FAILED,
     CORE_PENDING,
     CORE_RUNNING,
     ERROR_WORKER_SHUTDOWN,
     JOB_QUEUED,
+    KIND_REFUND,
+    REASON_PLATFORM_FAILURE,
     AnalysisRun,
     DispatchOutbox,
     Job,
     JobAttempt,
+    RepositorySource,
+    UsageEvent,
 )
 
 RUNNING_STATES = ("running", "cancel_requested")
@@ -482,3 +487,40 @@ def latest_jobs_by_run(session: Session, run_ids: Sequence[UUID]) -> dict[UUID, 
 def run_config(session: Session, run_id: UUID) -> dict[str, object]:
     config = session.scalar(select(AnalysisRun.config).where(AnalysisRun.id == run_id))
     return dict(config or {})
+
+
+def run_source_id(session: Session, run_id: UUID) -> UUID | None:
+    return session.scalar(select(AnalysisRun.source_id).where(AnalysisRun.id == run_id))
+
+
+def recent_repository_failures(
+    session: Session, user_id: UUID, repository_key: str, *, window: timedelta
+) -> tuple[int, datetime | None, datetime]:
+    """(failed runs, latest failure, database now) for failures that were not the platform's.
+
+    Keyed by the repository's name, so deleting it and adding it again does not reset the count.
+    """
+    platform_refund = (
+        select(UsageEvent.id)
+        .where(
+            UsageEvent.run_id == AnalysisRun.id,
+            UsageEvent.kind == KIND_REFUND,
+            UsageEvent.reason == REASON_PLATFORM_FAILURE,
+        )
+        .exists()
+    )
+    count, latest, now = session.execute(
+        select(func.count(), func.max(Job.finished_at), func.now())
+        .select_from(Job)
+        .join(AnalysisRun, AnalysisRun.id == Job.run_id)
+        .join(RepositorySource, RepositorySource.id == AnalysisRun.source_id)
+        .where(
+            RepositorySource.owner_id == user_id,
+            RepositorySource.full_name_key == repository_key,
+            AnalysisRun.core_status == CORE_FAILED,
+            Job.state == "failed",
+            Job.finished_at > func.now() - window,
+            ~platform_refund,
+        )
+    ).one()
+    return count, latest, now

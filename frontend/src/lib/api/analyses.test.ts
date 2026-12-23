@@ -52,7 +52,7 @@ describe("analyses, jobs and usage", () => {
 
     const accepted = await submitAnalysis(
       "tok",
-      { repository: { owner: "octo", name: "widgets" } },
+      { repository: { url: "octo/widgets" } },
       "key-0123456789",
     );
 
@@ -60,7 +60,7 @@ describe("analyses, jobs and usage", () => {
     const [url, init] = fn.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/v1/analyses");
     expect(init.method).toBe("POST");
-    expect(init.body).toBe(JSON.stringify({ repository: { owner: "octo", name: "widgets" } }));
+    expect(init.body).toBe(JSON.stringify({ repository: { url: "octo/widgets" } }));
     expect(init.headers).toMatchObject({
       Authorization: "Bearer tok",
       "Content-Type": "application/json",
@@ -74,7 +74,7 @@ describe("analyses, jobs and usage", () => {
     );
 
     await expect(
-      submitAnalysis("tok", { repository: { owner: "o", name: "n" } }, "key-0123456789"),
+      submitAnalysis("tok", { repository: { url: "o/n" } }, "key-0123456789"),
     ).rejects.toMatchObject({ code: "ACTIVE_RUN_LIMIT", status: 429 });
   });
 
@@ -107,6 +107,7 @@ describe("analyses, jobs and usage", () => {
   it("reads usage", async () => {
     stubFetch(
       reply({
+        submission_enabled: false,
         analyses: {
           limit: 2,
           used: 1,

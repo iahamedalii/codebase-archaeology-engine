@@ -287,3 +287,24 @@ Reported by you in the Phase 3 approval message; the builder did not observe or 
 - **Builder's checks after the fixes:** ruff, format, mypy clean; frontend typecheck, lint, format, build pass; the HTTP scenarios that failed (get, list, retry active, retry completed, delete busy, delete finished, get deleted) re-run with `python -W error` on a fresh PostgreSQL 16 and all answer as designed. **NOT RUN (yours):** all pytest and vitest suites again, on Windows.
 - **Why my smoke runs did not catch cause 1:** they ran with warnings as warnings. The test suite makes them errors. Ad-hoc smoke runs now use `python -W error` (recorded in the Phase 6 handoff).
 
+## TE-049 - Phase 5 verification and approval (you, reported 2026-12-22)
+- Snapshot `codebase-archaeology-engine_phase5_r2.zip`; no local code fixes after `r2`.
+- Windows 11: backend 535 passed, 3 skipped (POSIX/Gunicorn), including queue and worker tests against local PostgreSQL and Redis; frontend 70 passed; ruff, mypy, `verify_phase0.py` 20/20.
+- Five live local rehearsals passed (success; transient retry ending in a platform-failure refund; permanent failure without refund; cancel before parsing with refund; cancel after parsing without). Force-killed worker: recovered on restart.
+- Docker Linux worker (`mode=fork`): full rehearsal; `docker stop` released the hanging job to `queued`, `attempt=0/3`, finished after restart.
+- Native Windows: Ctrl+C did not interrupt a hanging rehearsal job (KI-36).
+- `main` pushed; CI and manual Deploy green with live smoke checks. Supabase: `alembic_version` 0003, `jobs.not_before` present, `cae_app` has the four `UPDATE` column grants.
+
+## TE-050 - Phase 6 starting state (builder, 2026-12-22)
+- ZIP SHA-256 `374d734d557ce827aec4eaa7f092cc6a1324e5afe70c033aaf36f8ac9371b71a`; manifest verify PASS (253 of 253), also with `sha256sum -c`; snapshot id `7ff4d1a8bd9383d8ee75f5bfadcd84df85468ca421a741fed5401501fcabd532`.
+- Project Knowledge documents 01 to 09 and the uploaded handoff are identical to the snapshot (line endings ignored).
+- Public `main` (codeload tarball) has no added, modified or removed file against the manifest.
+- Manual smoke runs on throwaway PostgreSQL 16 (UTF-8) and Redis, `python -m app.workers --simple`, hanging rehearsal, SIGINT: job released in about 1 s. Worker exit took about 1 s in some runs and more than 45 s in others; a stack dump shows the main thread joining the RQ pub/sub thread (KI-35). Idle-after-claim worker RSS about 93 MB.
+- A first run of the script failed because the builder created the cluster with SQL_ASCII encoding; a script error, not a product defect.
+- **NOT RUN:** all automated test suites, linters and builds; Windows; Docker.
+
+## TE-051 - Phase 6 builder checks (builder, 2026-12-23)
+- `ruff check`, `ruff format --check`, `mypy` (Linux and `--platform win32`): pass, 124 files. `pytest --collect-only`: 627 tests collected.
+- Frontend: `prettier --check`, `tsc`, `eslint`, `vite build`: pass. `verify_phase0.py`: 20 of 20.
+- Manual smoke runs, throwaway PostgreSQL 16 and Redis, git against local fixture repositories: `0004` upgrade, `alembic check`, downgrade and re-upgrade; acquisition by default branch with every fixture entry classified; disk limit, missing repository and revision, too many files; cancel during a stand-in long git command (stopped in 4 s, requested at 3 s, no process or file left); sweeper; connect flow, picker, state reuse, open-state limit and disconnect over HTTP with GitHub replaced by a stand-in; five worker stops.
+- **NOT RUN:** every automated test suite; anything against real GitHub; Windows; Docker (including the new image and the 512 MB measurement); a browser; CI; deployment.

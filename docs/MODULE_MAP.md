@@ -49,6 +49,20 @@ The import rules are enforced by a test that reads source files; a violation fai
 
 Client/server boundary: pages never call `fetch` or build URLs; they use TanStack Query with functions from `lib/api`. Server data lives in the query cache, not in global client state.
 
+## Phase 6 additions (acquisition)
+
+| Path | Responsibility |
+|---|---|
+| `backend/app/analysis/inventory.py` | Pure rules: what each entry is and why it is left out; coverage. May import nothing in `app` |
+| `backend/app/application/acquisition.py` | The analysis job's acquisition: access, resolve, fetch, list, store, remove |
+| `backend/app/application/connections.py` | GitHub connection and what it may reach (ADR-0016) |
+| `backend/app/application/repository_input.py` | Owner and name from typed text; never fetched |
+| `backend/app/application/github.py`, `git.py` | Interfaces the adapters implement |
+| `backend/app/integrations/github_client.py`, `git_client.py`, `workspace.py` | GitHub REST, the restricted git runner, run directories. May import `analysis`, `application` |
+| `backend/app/persistence/github.py`, `files.py` | Queries for connections and the inventory |
+| `backend/app/api/v1/github.py` | `/github/*` |
+| `frontend/src/features/repositories/`, `github/`, `privacy/` | Repositories and run pages, the two GitHub return pages, what is stored |
+
 ## Phase 5 additions (queue, worker, jobs)
 
 | Path | Responsibility |

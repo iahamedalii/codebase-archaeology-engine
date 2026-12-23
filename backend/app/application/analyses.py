@@ -7,6 +7,7 @@ transaction: all of them or none. Nothing is queued yet; Phase 5 adds the dispat
 import hashlib
 import json
 import re
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -23,11 +24,12 @@ from app.application.errors import (
     ResourceNotFoundError,
     RetryNotAllowedError,
 )
+from app.application.github import GitHubRepository
 from app.application.ownership import ensure_owner
 from app.application.quota import QuotaService
 from app.application.store import store_errors
 from app.observability.context import correlation_id_var
-from app.persistence import analyses, jobs, ledger
+from app.persistence import analyses, files, jobs, ledger
 from app.persistence.database import Database
 from app.persistence.models import (
     CORE_FAILED,
@@ -53,7 +55,11 @@ MAX_LISTED_RUNS = 100
 
 _OWNER = re.compile(r"[A-Za-z0-9._-]{1,39}")
 _NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
-_COMMIT = re.compile(r"[0-9a-f]{7,64}")
+# A full hash only: git cannot fetch an abbreviated one.
+_COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+# Characters and sequences git itself forbids in a branch or tag name.
+_BAD_REF = re.compile(r"\.\.|@\{|//|[~^:?*\[\\]|^/|/$|\.$|\.lock$")
+MAX_FILE_PAGE = 200
 _IDEMPOTENCY_KEY = re.compile(r"[A-Za-z0-9_-]{8,128}")
 
 
@@ -92,13 +98,14 @@ class Revision:
                 raise InvalidRequestError("the default branch takes no name")
         elif self.type == "commit":
             if self.name is None or not _COMMIT.fullmatch(self.name):
-                raise InvalidRequestError("a commit is 7 to 64 lower-case hexadecimal characters")
+                raise InvalidRequestError("a commit is the full 40-character lower-case hash")
         elif (
             not self.name
             or len(self.name) > 255
             or self.name.startswith("-")  # must never be read as an option by git
             or not self.name.isprintable()
             or any(character.isspace() for character in self.name)
+            or _BAD_REF.search(self.name)
         ):
             raise InvalidRequestError("that is not a valid branch or tag name")
 
@@ -132,6 +139,23 @@ class RunSummary:
     # The run's newest job: what to poll. Empty only for a run that has none.
     job_id: UUID | None = None
     job_state: str | None = None
+    repository: str | None = None  # "owner/name"
+    coverage: Mapping[str, object] | None = None
+
+
+@dataclass(frozen=True)
+class FileEntry:
+    path: str
+    kind: str
+    size_bytes: int
+    language: str | None
+    exclusion_reason: str | None
+
+
+@dataclass(frozen=True)
+class FilePage:
+    items: list[FileEntry]
+    next_after: str | None  # pass back to get the following page
 
 
 class AnalysisService:
@@ -150,8 +174,8 @@ class AnalysisService:
         self._engine_version = engine_version
         self._admission = admission
         self._job_max_attempts = job_max_attempts
-        # Stored on every run this service creates. Empty in production; development marks runs
-        # as rehearsals so the rehearsal handler (and only it) will take them.
+        # Stored on every run this service creates. Empty for real analyses; the development-only
+        # rehearsal command marks its runs so the rehearsal stand-in takes them.
         self._run_config = dict(run_config or {})
 
     def submit(
@@ -162,11 +186,14 @@ class AnalysisService:
         *,
         idempotency_key: str | None = None,
         reanalyze: bool = False,
+        preflight: Callable[[], GitHubRepository | None] | None = None,
     ) -> Submission:
         revision = revision or Revision()
         _check_key(idempotency_key)
         if self._admission is not None:
             self._admission.limit_rate(account.id)
+        # After the rate limit, before any lock: it may call GitHub.
+        facts = None if preflight is None else preflight()
         fingerprint = _digest("submit", repository.key, revision.type, revision.name, reanalyze)
         request_key = self._request_key(repository.key, revision, CONFIG_VERSION)
         with store_errors(), self._database.transaction() as session:
@@ -188,6 +215,8 @@ class AnalysisService:
                     repo_name=repository.name,
                     full_name_key=repository.key,
                 )
+                if facts is not None:
+                    source.visibility = "private" if facts.private else "public"
                 analyses.insert(session, source)
             else:
                 active = analyses.find_active_run(
@@ -201,6 +230,8 @@ class AnalysisService:
                 if completed is not None and not reanalyze:
                     return _submission(session, SubmissionOutcome.ALREADY_COMPLETED, completed.id)
 
+            if self._admission is not None:
+                self._admission.check_cooldown(session, user.id, repository.key)
             run = AnalysisRun(
                 id=uuid4(),
                 owner_id=user.id,
@@ -272,14 +303,44 @@ class AnalysisService:
     def get_run(self, account: Account, run_id: UUID) -> RunSummary:
         with store_errors(), self._database.transaction() as session:
             run = _owned_run(session, account, run_id)
-            return _summary(run, jobs.latest_jobs_by_run(session, [run.id]).get(run.id))
+            return _summary(
+                run,
+                jobs.latest_jobs_by_run(session, [run.id]).get(run.id),
+                analyses.find_source(session, run.source_id),
+            )
 
     def list_runs(self, account: Account, *, limit: int = 50) -> list[RunSummary]:
         bounded = max(1, min(limit, MAX_LISTED_RUNS))
         with store_errors(), self._database.transaction() as session:
             rows = analyses.list_runs(session, owner_id=account.id, limit=bounded)
             latest = jobs.latest_jobs_by_run(session, [row.id for row in rows])
-            return [_summary(row, latest.get(row.id)) for row in rows]
+            sources = {
+                source_id: analyses.find_source(session, source_id)
+                for source_id in {row.source_id for row in rows}
+            }
+            return [_summary(row, latest.get(row.id), sources[row.source_id]) for row in rows]
+
+    def list_files(
+        self,
+        account: Account,
+        run_id: UUID,
+        *,
+        after: str | None = None,
+        excluded: bool | None = None,
+        limit: int = 100,
+    ) -> FilePage:
+        """One page of the run's inventory, in path order."""
+        bounded = max(1, min(limit, MAX_FILE_PAGE))
+        with store_errors(), self._database.transaction() as session:
+            run = _owned_run(session, account, run_id)
+            rows = files.list_files(
+                session, run.id, after_path=after, excluded=excluded, limit=bounded + 1
+            )
+            items = [
+                FileEntry(row.path, row.kind, row.size_bytes, row.language, row.exclusion_reason)
+                for row in rows[:bounded]
+            ]
+        return FilePage(items, items[-1].path if len(rows) > bounded else None)
 
     def _request_key(self, repository_key: str, revision: Revision, config_version: int) -> str:
         """Two requests with the same key would produce the same analysis."""
@@ -370,8 +431,12 @@ def _owned_run(session: Session, account: Account, run_id: UUID) -> AnalysisRun:
     return run
 
 
-def _summary(run: AnalysisRun, job: Job | None = None) -> RunSummary:
+def _summary(
+    run: AnalysisRun, job: Job | None = None, source: RepositorySource | None = None
+) -> RunSummary:
     return RunSummary(
+        repository=None if source is None else f"{source.owner_name}/{source.repo_name}",
+        coverage=run.coverage_summary,
         id=run.id,
         source_id=run.source_id,
         revision_type=run.revision_type,

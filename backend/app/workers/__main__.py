@@ -3,12 +3,14 @@
 Options: ``--burst`` drain the queue and exit; ``--simple`` run jobs in this process (the default
 on Windows, where there is no ``fork``); ``--no-supervisor`` do not run the sweepers.
 
-Stop it with Ctrl+C or SIGTERM. It finishes or hands back the running job, then exits.
+Stop it with Ctrl+C (on Windows, Ctrl+Break also works) or SIGTERM. It finishes or hands back the
+running job, then exits.
 """
 
 import argparse
 import logging
 import os
+import shutil
 import sys
 from typing import Any
 
@@ -18,6 +20,7 @@ from rq.serializers import JSONSerializer
 from app.config import load_settings
 from app.integrations import redis_queue
 from app.observability.logging import configure_logging
+from app.workers import tasks
 from app.workers.runtime import Supervisor, WorkerRuntime, build_runtime, process_worker_id
 
 logger = logging.getLogger(__name__)
@@ -28,10 +31,33 @@ def _graceful(base: type[Any], runtime: WorkerRuntime) -> type[Any]:
 
     class GracefulWorker(base):  # type: ignore[misc]
         def handle_warm_shutdown_request(self) -> None:
+            logger.warning("stop requested: handing back the running job, if any")
             runtime.stop.set()
             super().handle_warm_shutdown_request()
 
+        def unsubscribe(self) -> None:
+            """Leave RQ's command channel without waiting on its thread (KI-35).
+
+            RQ 3.1 calls ``stop()`` with no time limit, and redis-py 8 lets that thread sleep for
+            up to a minute after unsubscribing. It is a daemon thread: nothing waits for it.
+            """
+            thread = self.pubsub_thread
+            if thread is None:
+                return
+            self.pubsub.unsubscribe()
+            thread.stop(timeout=1.0)
+            if not thread.is_alive():
+                self.pubsub.close()
+
     return GracefulWorker
+
+
+def _accept_ctrl_c() -> None:
+    """Windows: a process can inherit "ignore Ctrl+C" from whatever started it (KI-36)."""
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -45,6 +71,9 @@ def main(argv: list[str] | None = None) -> int:
     configure_logging(
         level=settings.log_level, fmt=settings.log_format, service=settings.service_name
     )
+    _accept_ctrl_c()
+    if shutil.which(settings.git_executable) is None:
+        logger.error("git was not found: repositories cannot be copied")
     runtime = build_runtime(settings)
     worker_id = process_worker_id()
     queue = redis_queue.queue_for(runtime.redis, settings.redis_namespace, settings.queue_name)
@@ -60,6 +89,8 @@ def main(argv: list[str] | None = None) -> int:
         serializer=JSONSerializer,
     )
 
+    if not forks:
+        tasks.set_shared_stop(runtime.stop)
     supervisor = None if args.no_supervisor else Supervisor(runtime)
     logger.info(
         "worker starting",
@@ -71,6 +102,7 @@ def main(argv: list[str] | None = None) -> int:
         worker.work(burst=args.burst, with_scheduler=False)
     finally:
         runtime.stop.set()
+        tasks.set_shared_stop(None)
         if supervisor is not None:
             supervisor.stop()
         runtime.presence.clear()
