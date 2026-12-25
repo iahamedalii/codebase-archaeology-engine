@@ -46,4 +46,8 @@ do $$ begin
     grant update (coverage_summary) on app.analysis_runs to cae_worker;
     grant update (visibility, provider_repo_id) on app.repository_sources to cae_worker;
   end if;
+  if to_regclass('app.analysis_symbols') is not null then
+    grant select, insert on app.analysis_symbols, app.analysis_imports to cae_worker;
+    grant insert on app.source_snippets to cae_worker;
+  end if;
 end $$;

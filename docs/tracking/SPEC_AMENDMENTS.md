@@ -80,3 +80,9 @@ Implemented by ADR-0007: no component or icon library; Tailwind defaults cleared
 - **Original text affected:** Doc 03 s3 and s8 ("temporary checkout"); Doc 03 s4.2 (callback carries installation context); Doc 04 s7.1 (request body); Doc 06 s9.
 - **Effective rule:** a bare fetch, never a checkout. The installation id from GitHub's redirect is ignored. A submission is `repository: {url}` or `{github_repository_id}`; a commit is the full hash. Until Phase 7 a completed run means acquired and listed, and production refuses to enable submission.
 - **Downstream:** OpenAPI 0.3.0; frontend types; Phase 7 reads from git's object store.
+
+### AM-14 - Symbols and imports are stored in Phase 7; excerpt limits
+- **Decision / ADR:** D-060 / ADR-0018. **Type:** Reorders + Decides.
+- **Original text affected:** Doc 06 s10 and s11 (persisting results is Phase 8); ADR-0003 (limits left open).
+- **Effective rule:** Phase 7 stores symbols, imports and excerpts in PostgreSQL and serves them with small read endpoints and a file view. Phase 8 keeps the graph projection and its API. Excerpt and row limits are those of ADR-0018.
+- **Downstream:** migration `0005`; OpenAPI 0.4.0; Phase 8 starts from stored rows.

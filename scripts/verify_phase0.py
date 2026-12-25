@@ -51,7 +51,10 @@ SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache_
 
 def all_files():
     for p in ROOT.rglob("*"):
-        if p.is_file() and not SKIP_DIRS & set(p.relative_to(ROOT).parts[:-1]):
+        parts = p.relative_to(ROOT).parts
+        if parts[:2] == (".github", "modernize"):  # an editor extension's runtime files
+            continue
+        if p.is_file() and not SKIP_DIRS & set(parts[:-1]):
             yield p
 
 

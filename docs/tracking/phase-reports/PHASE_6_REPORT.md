@@ -1,6 +1,6 @@
 # Phase 6 report: repository acquisition
 
-**Status: implemented, awaiting your verification.** Not approved. No automated test has been run by the builder (TE-051).
+**Status: APPROVED 2026-12-24 (D-059)** after your verification (TE-052). At delivery no automated test had been run by the builder (TE-051).
 
 ## 1. What was built
 - Submit a public repository by address, or pick one from a connected GitHub account; choose default branch, branch, tag or commit.

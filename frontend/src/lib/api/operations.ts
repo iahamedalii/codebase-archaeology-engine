@@ -11,6 +11,8 @@ import type {
   CancelResult,
   CurrentUser,
   Health,
+  ImportEntry,
+  ImportPage,
   JobStage,
   JobState,
   JobStatus,
@@ -18,6 +20,9 @@ import type {
   SubmitAccepted,
   SubmitOutcome,
   SubmitRequest,
+  SymbolDetail,
+  SymbolEntry,
+  SymbolPage,
   Usage,
   UsageEntry,
 } from "./types";
@@ -36,6 +41,9 @@ export const API_OPERATIONS = {
   cancelJob: "/jobs/{job_id}/cancel",
   getUsage: "/usage",
   listAnalysisFiles: "/analyses/{analysis_id}/files",
+  listAnalysisSymbols: "/analyses/{analysis_id}/symbols",
+  getAnalysisSymbol: "/analyses/{analysis_id}/symbols/{symbol_id}",
+  listAnalysisImports: "/analyses/{analysis_id}/imports",
   getGitHubConnection: "/github/connection",
   disconnectGitHub: "/github/connection",
   beginGitHubConnect: "/github/connect",
@@ -210,6 +218,50 @@ function isCounts(value: unknown): value is Record<string, number> {
   return isRecord(value) && Object.values(value).every((count) => typeof count === "number");
 }
 
+const isNumber = (value: unknown): value is number => typeof value === "number";
+
+/** The parsing, symbol, import and excerpt totals: all there, or (nothing to parse) none. */
+function parseAnalysisCounts(
+  data: Record<string, unknown>,
+): Pick<Coverage, "parsing" | "symbols" | "imports" | "snippets"> {
+  if (data["analysis"] !== "completed") return {};
+  const { parsing, symbols, imports, snippets } = data;
+  if (!isRecord(parsing) || !isRecord(symbols) || !isRecord(imports) || !isRecord(snippets)) {
+    throw invalid();
+  }
+  const { parsed, partial, failed, skipped, memory_capped } = parsing;
+  const kinds = symbols["by_kind"];
+  const answers = imports["by_resolution"];
+  if (
+    !isNumber(parsed) ||
+    !isNumber(partial) ||
+    !isNumber(failed) ||
+    !isNumber(skipped) ||
+    (memory_capped !== null && typeof memory_capped !== "boolean") ||
+    !isNumber(symbols["total"]) ||
+    !isCounts(kinds) ||
+    typeof symbols["truncated"] !== "boolean" ||
+    !isNumber(imports["total"]) ||
+    !isCounts(answers) ||
+    typeof imports["truncated"] !== "boolean" ||
+    !isNumber(snippets["total"]) ||
+    !isNumber(snippets["redacted"]) ||
+    !isNumber(snippets["left_out_by_account_limit"])
+  ) {
+    throw invalid();
+  }
+  return {
+    parsing: { parsed, partial, failed, skipped, memory_capped },
+    symbols: { total: symbols["total"], by_kind: kinds, truncated: symbols["truncated"] },
+    imports: { total: imports["total"], by_resolution: answers, truncated: imports["truncated"] },
+    snippets: {
+      total: snippets["total"],
+      redacted: snippets["redacted"],
+      left_out_by_account_limit: snippets["left_out_by_account_limit"],
+    },
+  };
+}
+
 function parseCoverage(data: unknown): Coverage | null {
   if (data === null) return null;
   if (!isRecord(data)) throw invalid();
@@ -229,11 +281,14 @@ function parseCoverage(data: unknown): Coverage | null {
     typeof history["commits"] !== "number" ||
     typeof history["truncated"] !== "boolean" ||
     typeof data["submodules"] !== "number" ||
-    typeof data["lfs_pointers"] !== "number"
+    typeof data["lfs_pointers"] !== "number" ||
+    typeof data["analysis"] !== "string"
   ) {
     throw invalid();
   }
   return {
+    ...parseAnalysisCounts(data),
+    analysis: data["analysis"],
     files: {
       total: files["total"],
       included: files["included"],
@@ -463,24 +518,190 @@ export async function getUsage(accessToken: string, options?: RequestOptions): P
 
 const FILE_KINDS: readonly InventoryFile["kind"][] = ["file", "symlink", "submodule"];
 
+const PARSE_STATUSES = ["parsed", "partial", "failed", "skipped"] as const;
+const RESOLUTIONS: readonly ImportEntry["resolution"][] = [
+  "internal",
+  "external",
+  "ambiguous",
+  "unresolved",
+];
+
+const isNumberOrNull = (value: unknown): value is number | null =>
+  value === null || typeof value === "number";
+const isTexts = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
 function parseFile(data: unknown): InventoryFile {
+  if (!isRecord(data)) throw invalid();
+  const status = data["parse_status"];
   if (
-    !isRecord(data) ||
+    typeof data["id"] !== "string" ||
     typeof data["path"] !== "string" ||
     !oneOf(FILE_KINDS, data["kind"]) ||
     typeof data["size_bytes"] !== "number" ||
     !isTextOrNull(data["language"]) ||
-    !isTextOrNull(data["exclusion_reason"])
+    !isTextOrNull(data["exclusion_reason"]) ||
+    (status !== null && !oneOf(PARSE_STATUSES, status)) ||
+    !isTextOrNull(data["parse_note"]) ||
+    !isNumberOrNull(data["error_lines"]) ||
+    !isNumberOrNull(data["symbol_count"]) ||
+    !isNumberOrNull(data["import_count"])
   ) {
     throw invalid();
   }
   return {
+    id: data["id"],
     path: data["path"],
     kind: data["kind"],
     size_bytes: data["size_bytes"],
     language: data["language"],
     exclusion_reason: data["exclusion_reason"],
+    parse_status: status,
+    parse_note: data["parse_note"],
+    error_lines: data["error_lines"],
+    symbol_count: data["symbol_count"],
+    import_count: data["import_count"],
   };
+}
+
+function parseSymbol(data: unknown): SymbolEntry {
+  if (
+    !isRecord(data) ||
+    typeof data["id"] !== "string" ||
+    typeof data["file_id"] !== "string" ||
+    typeof data["path"] !== "string" ||
+    !isTextOrNull(data["parent_id"]) ||
+    typeof data["kind"] !== "string" ||
+    typeof data["name"] !== "string" ||
+    typeof data["qualified_name"] !== "string" ||
+    typeof data["signature"] !== "string" ||
+    !isTexts(data["bases"]) ||
+    !isTexts(data["annotations"]) ||
+    typeof data["start_line"] !== "number" ||
+    typeof data["end_line"] !== "number"
+  ) {
+    throw invalid();
+  }
+  return {
+    id: data["id"],
+    file_id: data["file_id"],
+    path: data["path"],
+    parent_id: data["parent_id"],
+    kind: data["kind"],
+    name: data["name"],
+    qualified_name: data["qualified_name"],
+    signature: data["signature"],
+    bases: data["bases"],
+    annotations: data["annotations"],
+    start_line: data["start_line"],
+    end_line: data["end_line"],
+  };
+}
+
+function parseSymbolDetail(data: unknown): SymbolDetail {
+  const symbol = parseSymbol(data);
+  const excerpt = (data as Record<string, unknown>)["excerpt"];
+  if (excerpt === null) return { ...symbol, excerpt: null };
+  if (
+    !isRecord(excerpt) ||
+    typeof excerpt["start_line"] !== "number" ||
+    typeof excerpt["end_line"] !== "number" ||
+    typeof excerpt["content"] !== "string" ||
+    typeof excerpt["redacted"] !== "boolean"
+  ) {
+    throw invalid();
+  }
+  return {
+    ...symbol,
+    excerpt: {
+      start_line: excerpt["start_line"],
+      end_line: excerpt["end_line"],
+      content: excerpt["content"],
+      redacted: excerpt["redacted"],
+    },
+  };
+}
+
+function parseImport(data: unknown): ImportEntry {
+  if (
+    !isRecord(data) ||
+    typeof data["id"] !== "string" ||
+    typeof data["file_id"] !== "string" ||
+    typeof data["path"] !== "string" ||
+    typeof data["line"] !== "number" ||
+    typeof data["kind"] !== "string" ||
+    typeof data["specifier"] !== "string" ||
+    !isTexts(data["names"]) ||
+    !oneOf(RESOLUTIONS, data["resolution"]) ||
+    !isTextOrNull(data["target_file_id"]) ||
+    !isTextOrNull(data["target_path"])
+  ) {
+    throw invalid();
+  }
+  return {
+    id: data["id"],
+    file_id: data["file_id"],
+    path: data["path"],
+    line: data["line"],
+    kind: data["kind"],
+    specifier: data["specifier"],
+    names: data["names"],
+    resolution: data["resolution"],
+    target_file_id: data["target_file_id"],
+    target_path: data["target_path"],
+  };
+}
+
+/** One page of a file's symbols or imports. */
+async function filePage<T>(
+  accessToken: string,
+  template: string,
+  analysisId: string,
+  filter: { fileId: string; cursor: string | null },
+  parse: (item: unknown) => T,
+  options?: RequestOptions,
+): Promise<{ items: T[]; next_cursor: string | null }> {
+  const query = new URLSearchParams({ file_id: filter.fileId, limit: "100" });
+  if (filter.cursor !== null) query.set("cursor", filter.cursor);
+  const route = path(template, { analysis_id: analysisId });
+  const data = await apiRequest(`${route}?${query.toString()}`, { ...options, accessToken });
+  if (!isRecord(data) || !Array.isArray(data["items"]) || !isTextOrNull(data["next_cursor"])) {
+    throw invalid();
+  }
+  return { items: (data["items"] as unknown[]).map(parse), next_cursor: data["next_cursor"] };
+}
+
+export function listAnalysisSymbols(
+  accessToken: string,
+  analysisId: string,
+  filter: { fileId: string; cursor: string | null },
+  options?: RequestOptions,
+): Promise<SymbolPage> {
+  const template = API_OPERATIONS.listAnalysisSymbols;
+  return filePage(accessToken, template, analysisId, filter, parseSymbol, options);
+}
+
+export function listAnalysisImports(
+  accessToken: string,
+  analysisId: string,
+  filter: { fileId: string; cursor: string | null },
+  options?: RequestOptions,
+): Promise<ImportPage> {
+  const template = API_OPERATIONS.listAnalysisImports;
+  return filePage(accessToken, template, analysisId, filter, parseImport, options);
+}
+
+export async function getAnalysisSymbol(
+  accessToken: string,
+  analysisId: string,
+  symbolId: string,
+  options?: RequestOptions,
+): Promise<SymbolDetail> {
+  const route = path(API_OPERATIONS.getAnalysisSymbol, {
+    analysis_id: analysisId,
+    symbol_id: symbolId,
+  });
+  return parseSymbolDetail(await apiRequest(route, { ...options, accessToken }));
 }
 
 export async function listAnalysisFiles(

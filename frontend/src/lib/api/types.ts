@@ -1,5 +1,5 @@
 /**
- * Hand-written mirror of backend/openapi/openapi.json (Phases 1 to 6). `operations.test.ts` fails if the
+ * Hand-written mirror of backend/openapi/openapi.json (Phases 1 to 7). `operations.test.ts` fails if the
  * set of operations here drifts from the contract. A generator (e.g. openapi-typescript) is deferred:
  * its current release requires TypeScript 5, while this project pins TypeScript 6 (see ADR-0008).
  */
@@ -97,15 +97,78 @@ export interface Coverage {
   history: { requested_depth: number; commits: number; truncated: boolean };
   submodules: number;
   lfs_pointers: number;
+  /** "completed", "no_supported_files", or "not_available" for a run made before parsing. */
+  analysis: string;
+  /** The next four are present only when the analysis completed. */
+  parsing?: {
+    parsed: number;
+    partial: number;
+    failed: number;
+    skipped: number;
+    memory_capped: boolean | null;
+  };
+  symbols?: { total: number; by_kind: Record<string, number>; truncated: boolean };
+  imports?: { total: number; by_resolution: Record<string, number>; truncated: boolean };
+  snippets?: { total: number; redacted: number; left_out_by_account_limit: number };
 }
 
 export interface InventoryFile {
+  id: string;
   path: string;
   kind: "file" | "symlink" | "submodule";
   size_bytes: number;
   language: string | null;
-  /** Null means the file will be analysed. */
+  /** Null means the file is analysed if its language is supported. */
   exclusion_reason: string | null;
+  /** Null for a file that was not given to the parser. */
+  parse_status: "parsed" | "partial" | "failed" | "skipped" | null;
+  parse_note: string | null;
+  error_lines: number | null;
+  symbol_count: number | null;
+  import_count: number | null;
+}
+
+/** Names, signatures and specifiers are text from the repository: untrusted. */
+export interface SymbolEntry {
+  id: string;
+  file_id: string;
+  path: string;
+  parent_id: string | null;
+  kind: string;
+  name: string;
+  qualified_name: string;
+  signature: string;
+  bases: string[];
+  annotations: string[];
+  start_line: number;
+  end_line: number;
+}
+
+export interface SymbolPage {
+  items: SymbolEntry[];
+  next_cursor: string | null;
+}
+
+export interface SymbolDetail extends SymbolEntry {
+  excerpt: { start_line: number; end_line: number; content: string; redacted: boolean } | null;
+}
+
+export interface ImportEntry {
+  id: string;
+  file_id: string;
+  path: string;
+  line: number;
+  kind: string;
+  specifier: string;
+  names: string[];
+  resolution: "internal" | "external" | "ambiguous" | "unresolved";
+  target_file_id: string | null;
+  target_path: string | null;
+}
+
+export interface ImportPage {
+  items: ImportEntry[];
+  next_cursor: string | null;
 }
 
 export interface FilePage {

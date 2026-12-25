@@ -47,8 +47,125 @@ const analysis = {
     history: { requested_depth: 100, commits: 100, truncated: true },
     submodules: 0,
     lfs_pointers: 0,
+    analysis: "not_available",
   },
 };
+
+const file = (over: Record<string, unknown>) => ({
+  id: ID,
+  path: "a.py",
+  kind: "file",
+  size_bytes: 9,
+  language: null,
+  exclusion_reason: null,
+  parse_status: null,
+  parse_note: null,
+  error_lines: null,
+  symbol_count: null,
+  import_count: null,
+  ...over,
+});
+
+const analysed = {
+  ...analysis,
+  engine_version: "0.7.0",
+  coverage: {
+    ...analysis.coverage,
+    analysis: "completed",
+    parsing: { parsed: 1, partial: 1, failed: 0, skipped: 0, memory_capped: true },
+    symbols: { total: 2, by_kind: { class: 1, method: 1 }, truncated: false },
+    imports: { total: 1, by_resolution: { internal: 1, external: 0 }, truncated: false },
+    snippets: { total: 2, redacted: 1, left_out_by_account_limit: 0 },
+  },
+};
+
+const symbol = (id: string, over: Record<string, unknown>) => ({
+  id,
+  file_id: ID,
+  path: "shop/cart.py",
+  parent_id: null,
+  kind: "class",
+  name: "Cart",
+  qualified_name: "Cart",
+  signature: "class Cart",
+  bases: [],
+  annotations: [],
+  start_line: 1,
+  end_line: 4,
+  ...over,
+});
+
+const CLASS = "11111111-1111-4111-8111-111111111111";
+const METHOD = "22222222-2222-4222-8222-222222222222";
+
+describe("analysis results", () => {
+  it("opens a file to its declarations, imports and a stored excerpt", async () => {
+    const method = symbol(METHOD, {
+      parent_id: CLASS,
+      kind: "method",
+      signature: "def total(self)",
+    });
+    stubApi({
+      [`/analyses/${ID}`]: () => jsonResponse(analysed),
+      "/files?limit=100": () =>
+        jsonResponse({
+          items: [
+            file({
+              path: "shop/cart.py",
+              language: "python",
+              parse_status: "partial",
+              error_lines: 3,
+              symbol_count: 2,
+              import_count: 1,
+            }),
+          ],
+          next_cursor: null,
+        }),
+      [`/symbols?file_id=${ID}&limit=100`]: () =>
+        jsonResponse({ items: [symbol(CLASS, {}), method], next_cursor: null }),
+      [`/imports?file_id=${ID}&limit=100`]: () =>
+        jsonResponse({
+          items: [
+            {
+              id: CLASS,
+              file_id: ID,
+              path: "shop/cart.py",
+              line: 1,
+              kind: "from",
+              specifier: "shop",
+              names: ["money"],
+              resolution: "internal",
+              target_file_id: ID,
+              target_path: "shop/money.py",
+            },
+          ],
+          next_cursor: null,
+        }),
+      [`/symbols/${METHOD}`]: () =>
+        jsonResponse({
+          ...method,
+          excerpt: {
+            start_line: 2,
+            end_line: 3,
+            content: "def total(self):\n    return <b>1</b>",
+            redacted: false,
+          },
+        }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/analyses/${ID}`, signedIn());
+
+    expect(await screen.findByText(/completely 1, partly 1/)).toBeInTheDocument();
+    expect(screen.getByText(/class 1, method 1/)).toBeInTheDocument();
+    expect(await screen.findByText(/3 lines unreadable/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "shop/cart.py" }));
+    expect(await screen.findByText(/shop\/money.py/)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "def total(self)" }));
+
+    // Repository text is shown as text, never as markup.
+    expect(await screen.findByText(/return <b>1<\/b>/)).toBeInTheDocument();
+  });
+});
 
 describe("repositories page", () => {
   it("says submitting is off and disables the form", async () => {
@@ -85,26 +202,18 @@ describe("repositories page", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows what a run acquired without calling it an analysis", async () => {
+  it("says when a run listed files without parsing them", async () => {
     stubApi({
       [`/analyses/${ID}`]: () => jsonResponse(analysis),
       "/files?limit=100": () =>
         jsonResponse({
-          items: [
-            {
-              path: ".env",
-              kind: "file",
-              size_bytes: 9,
-              language: null,
-              exclusion_reason: "sensitive_name",
-            },
-          ],
+          items: [file({ path: ".env", exclusion_reason: "sensitive_name" })],
           next_cursor: null,
         }),
     });
     renderApp(`/analyses/${ID}`, signedIn());
 
-    expect(await screen.findByText(/Acquired, not analysed/)).toBeInTheDocument();
+    expect(await screen.findByText(/Listed, not parsed/)).toBeInTheDocument();
     expect(await screen.findByText(".env")).toBeInTheDocument();
     expect(screen.getByText(/limited to a depth of 100/)).toBeInTheDocument();
   });

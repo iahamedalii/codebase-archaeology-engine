@@ -88,7 +88,7 @@ def test_coverage_counts_what_was_left_out() -> None:
         "excluded_by_reason": {"lockfile": 1},
         "unsafe_paths": 1,
     }
-    assert summary["analysis"] == "not_available"
+    assert summary["analysis"] == "no_supported_files"
 
 
 @pytest.mark.parametrize(

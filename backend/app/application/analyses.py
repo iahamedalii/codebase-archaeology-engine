@@ -145,11 +145,17 @@ class RunSummary:
 
 @dataclass(frozen=True)
 class FileEntry:
+    id: UUID
     path: str
     kind: str
     size_bytes: int
     language: str | None
     exclusion_reason: str | None
+    parse_status: str | None
+    parse_note: str | None
+    error_lines: int | None
+    symbol_count: int | None
+    import_count: int | None
 
 
 @dataclass(frozen=True)
@@ -337,7 +343,19 @@ class AnalysisService:
                 session, run.id, after_path=after, excluded=excluded, limit=bounded + 1
             )
             items = [
-                FileEntry(row.path, row.kind, row.size_bytes, row.language, row.exclusion_reason)
+                FileEntry(
+                    row.id,
+                    row.path,
+                    row.kind,
+                    row.size_bytes,
+                    row.language,
+                    row.exclusion_reason,
+                    row.parse_status,
+                    row.parse_note,
+                    row.error_lines,
+                    row.symbol_count,
+                    row.import_count,
+                )
                 for row in rows[:bounded]
             ]
         return FilePage(items, items[-1].path if len(rows) > bounded else None)

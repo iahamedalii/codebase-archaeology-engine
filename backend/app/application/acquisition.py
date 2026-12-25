@@ -1,12 +1,16 @@
-"""The acquisition job: copy a commit, list what is in it, store that, remove the copy (ADR-0017).
+"""The analysis job: copy a commit, list it, parse it, store the results, remove the copy.
 
-Doc 03 s8. No repository content is executed or kept: the copy lives in the run's workspace and is
-removed on every way out. What stays is paths, sizes, languages and the reason a file was left out.
+Doc 03 s8-s9, ADR-0017 and ADR-0018. No repository content is executed: the parsers receive bytes.
+The copy lives in the run's workspace and is removed on every way out. What stays is paths, sizes,
+symbols, imports and capped, redacted excerpts of definitions.
 """
 
 import logging
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from app.analysis import inventory
 from app.application import git as git_port
@@ -16,6 +20,15 @@ from app.application.git import Git, GitError, Workspaces
 from app.application.github import GitHubError
 from app.application.job_errors import PermanentJobError, TransientJobError
 from app.application.job_runner import JobContext
+from app.application.parsing import (
+    AnalysisLimits,
+    AnalysisRows,
+    Parser,
+    ParserUnavailableError,
+    assemble,
+    parse_files,
+    parseable,
+)
 from app.persistence import analyses
 from app.persistence.database import Database
 
@@ -43,6 +56,17 @@ class AcquisitionLimits:
     history_depth: int
 
 
+ParserFactory = Callable[[], AbstractContextManager[Parser]]
+
+
+@dataclass(frozen=True)
+class Engine:
+    """The analysis half of the job: how to start a parser, and what may be kept."""
+
+    parser: ParserFactory
+    limits: AnalysisLimits
+
+
 @dataclass(frozen=True)
 class _Target:
     owner: str
@@ -61,12 +85,14 @@ class AcquisitionHandler:
         workspaces: Workspaces,
         connections: ConnectionService,
         limits: AcquisitionLimits,
+        engine: Engine,
     ) -> None:
         self._database = database
         self._git = git
         self._workspaces = workspaces
         self._connections = connections
         self._limits = limits
+        self._engine = engine
 
     def __call__(self, context: JobContext) -> None:
         context.enter_stage("acquiring")
@@ -113,6 +139,8 @@ class AcquisitionHandler:
         context.enter_stage("inventory")
         records, unsafe_paths = self._inventory(context, directory, commit)
 
+        analysis = self._analyse(context, directory, records)
+
         context.enter_stage("persistence")
         summary = inventory.coverage(
             records,
@@ -122,6 +150,8 @@ class AcquisitionHandler:
             history_truncated=fetched.history_truncated,
             history_depth=self._limits.history_depth,
         )
+        if analysis is not None:
+            summary.update(analysis.coverage, analysis="completed")
         context.record_inventory(
             [
                 {
@@ -130,18 +160,53 @@ class AcquisitionHandler:
                     "size_bytes": record.size,
                     "language": record.language,
                     "exclusion_reason": record.exclusion,
+                    **_parse_columns(analysis, record.path),
                 }
                 for record in records
             ],
             summary,
             visibility=None if facts is None else ("private" if facts.private else "public"),
             provider_repo_id=None if facts is None else facts.id,
+            analysis=analysis,
         )
         context.enter_stage("cleanup")
         logger.info(
-            "repository acquired",
-            extra={"run_id": str(context.run_id), "files": len(records)},
+            "repository analysed",
+            extra={
+                "run_id": str(context.run_id),
+                "files": len(records),
+                "symbols": 0 if analysis is None else len(analysis.symbols),
+            },
         )
+
+    def _analyse(
+        self, context: JobContext, directory: Path, records: Sequence[inventory.FileRecord]
+    ) -> AnalysisRows | None:
+        wanted = parseable(records)
+        if not wanted:
+            return None  # nothing to parse: the parsing stage is never entered
+
+        def read(object_ids: Sequence[str]) -> Iterator[tuple[str, bytes]]:
+            return self._git.heads(
+                directory,
+                object_ids,
+                limit=self._limits.max_file_bytes,
+                checkpoint=context.poll,
+            )
+
+        # From here the run is charged if the repository makes it fail (ADR-0014).
+        context.enter_stage("parsing")
+        limits = self._engine.limits
+        try:
+            with self._engine.parser() as parser:
+                parsed = parse_files(wanted, read, parser, limits, context.poll)
+                memory_capped = parser.memory_limited
+        except ParserUnavailableError as error:
+            raise PermanentJobError("PARSER_NOT_AVAILABLE", user_caused=False) from error
+        context.enter_stage("analysis")
+        rows = assemble(context.run_id, records, parsed, limits, context.poll)
+        rows.coverage["parsing"]["memory_capped"] = memory_capped
+        return rows
 
     def _inventory(
         self, context: JobContext, directory: Path, commit: str
@@ -182,3 +247,10 @@ class AcquisitionHandler:
                 run.resolved_commit,
                 source.provider_repo_id,
             )
+
+
+def _parse_columns(analysis: AnalysisRows | None, path: str) -> dict[str, Any]:
+    empty = dict.fromkeys(
+        ("parse_status", "parse_note", "error_lines", "symbol_count", "import_count")
+    )
+    return empty if analysis is None else {**empty, **analysis.files.get(path, {})}

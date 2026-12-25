@@ -241,7 +241,7 @@ def test_a_half_configured_app_is_refused_at_start(overrides: dict[str, Any]) ->
 
 
 def test_production_refuses_to_open_submission_before_analysis_exists() -> None:
-    with pytest.raises(ValidationError, match="Phase 7"):
+    with pytest.raises(ValidationError, match="worker is hosted"):
         Settings(
             _env_file=None, env="production", supabase_url="https://p.supabase.co",
             database_url="postgresql://u:p@db.example.test:5432/app",

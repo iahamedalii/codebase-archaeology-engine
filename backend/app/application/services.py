@@ -7,6 +7,7 @@ from app.application.connections import ConnectionService
 from app.application.deletion import DeletionService
 from app.application.jobs import JobService
 from app.application.quota import QuotaService
+from app.application.results import ResultService
 from app.application.usage import UsageService
 
 
@@ -18,3 +19,4 @@ class ApiServices:
     usage: UsageService
     deletion: DeletionService
     connections: ConnectionService
+    results: ResultService

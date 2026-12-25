@@ -36,4 +36,7 @@ do $$ begin
       on app.github_connections to cae_app;
     grant update (consumed_at) on app.github_connect_states to cae_app;
   end if;
+  if to_regclass('app.analysis_symbols') is not null then
+    grant select on app.analysis_symbols, app.analysis_imports to cae_app;
+  end if;
 end $$;

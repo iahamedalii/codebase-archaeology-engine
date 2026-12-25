@@ -28,6 +28,8 @@ EXCLUDE_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycac
                 ".workspaces", ".idea", "secrets", ".wrangler"}
 EXCLUDE_SUFFIXES = {".pem", ".key", ".p12", ".pyc", ".pyo", ".log", ".zip"}
 EXCLUDE_NAMES = {".DS_Store", "Thumbs.db", ".coverage"}
+# Whole folders by path: VS Code extension runtime files hold local user paths.
+EXCLUDE_PREFIXES = ((".github", "modernize"),)
 SECRET_PATTERNS = [re.compile(p) for p in (
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----", r"\bgh[pousr]_[A-Za-z0-9]{30,}\b", r"\bgithub_pat_[A-Za-z0-9_]{30,}\b",
     r"\b(?:sk|xai)-[A-Za-z0-9]{20,}\b", r"\bAKIA[0-9A-Z]{16}\b",
@@ -38,6 +40,8 @@ SECRET_PATTERNS = [re.compile(p) for p in (
 def excluded(rel):
     parts = rel.parts
     if any(p in EXCLUDE_DIRS for p in parts[:-1]):
+        return True
+    if any(parts[:len(prefix)] == prefix for prefix in EXCLUDE_PREFIXES):
         return True
     name = parts[-1]
     if ".vscode" in parts[:-1] and name != "extensions.json":

@@ -215,10 +215,10 @@ def coverage(
     )
     included = sum(1 for record in records if record.exclusion is None)
     return {
-        "version": 1,
+        "version": 2,
         "commit": commit,
-        # No analysis engine yet: this run says what there is to analyse, not what it means.
-        "analysis": "not_available",
+        # Replaced by "completed", with the parsing results, when there is something to parse.
+        "analysis": "no_supported_files",
         "files": {
             "total": len(records) + unsafe_paths,
             "included": included,

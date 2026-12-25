@@ -1,8 +1,8 @@
 # 09 — Project Status & Continuity
 
 **Project:** GitHub Codebase Archaeology Engine (Product name: CodeAtlas)  
-**Document status:** Living status file. Phase 0 APPROVED (2026-12-01, D-025). Phase 1 APPROVED (2026-12-04, D-035). Phase 2 APPROVED (2026-12-10, D-041). Phase 3 APPROVED (2026-12-12, D-045). Phase 4 APPROVED (2026-12-15, D-049). Phase 5 APPROVED (2026-12-22, D-057). **Phase 6 (repository acquisition) IMPLEMENTED 2026-12-23, awaiting your verification** (authorized 2026-12-22, D-057; plan D-058). Phase 7: handoff prepared, **not authorized**.  
-**Last checkpoint:** 2026-12-19 (verification round 1 fixes: see section 13; earlier, 2026-12-17: Phase 5 implemented: migration `0003`, job lifecycle, RQ worker, supervisor, cleanup executor, endpoints, frontend client. Builder: static checks, migration up/down and manual smoke runs against throwaway PostgreSQL 16 and Redis; **no automated test run**, TE-047. Phase 6 handoff prepared).
+**Document status:** Living status file. Phases 0 to 6 APPROVED (D-025, D-035, D-041, D-045, D-049, D-057, D-059). **Phase 7 (analysis engine foundations) IMPLEMENTED 2026-12-25, awaiting your verification** (D-060). Phase 8: handoff prepared, **not authorized**.  
+**Last checkpoint:** 2026-12-25 (Phase 7 delivered; TE-054).
 **Purpose:** Durable continuity file for future builder/assistant sessions. Update it after every phase, major decision, setup event or verified test.
 
 **Baseline:** the original pre-implementation version of this file had SHA-256 `6fbe09f4cf3d3481a6017a89b8b00f79a26bcc52d0d9f5335b086d2658b651c6`.  
@@ -10,21 +10,13 @@
 
 ## 1. Current project state
 
-- **Project:** GitHub Codebase Archaeology Engine / CodeAtlas (portfolio/learning project). Repository name `codebase-archaeology-engine`; no license by decision. Specification package unchanged (`docs/spec/`); approved decisions overlay it (`docs/DECISION_LOG.md`, `docs/tracking/SPEC_AMENDMENTS.md`).
-- **Current phase:** 6, **implemented and awaiting your verification**: follow `docs/setup/PHASE_6_VERIFICATION.md`. Added: GitHub App connection (personal accounts), bare acquisition and inventory, migration `0004`, Repositories and privacy pages, OpenAPI 0.3.0 (ADR-0016, ADR-0017, AM-13). Production submission is refused until Phase 7; no worker or Redis is hosted. The bullets below that describe what exists predate Phase 6.
-- **Completed phases with approval evidence:**
-  - **Phase 0:** Approved 2026-12-01 (D-025).
-  - **Phase 1:** Approved 2026-12-04 after your Windows, Docker, browser and CI verification (commit `34e517d`, D-035).
-  - **Phase 2:** Approved 2026-12-10 (D-041): commit `80f59b6`, live smoke test 13/13, green CI and Deploy; Render Auto-Deploy Off, Cloudflare Git integration disconnected, no payment method added.
-  - **Phase 3:** Approved 2026-12-12 (D-045): commit `b0f3146`, live smoke test 16/16, sign-in live, zero CSP errors (TE-043).
-  - **Phase 4:** Approved 2026-12-15 (D-049): local checks on Windows 11 (ruff and format clean, mypy clean, backend 387 passed / 1 skipped, frontend 56/56, `verify_phase0.py` 20/20), migration `0002` (13 tables), CI including PostgreSQL 17, Deploy with migration, live smoke test 16/16, Supabase read-only checks.
-- **Added in Phase 5 (not yet verified by you):** migration `0003`; the job lifecycle (claim with a lease, stage reporting, heartbeat, retry with backoff, cancel, graceful release, recovery of lost workers, refunds decided in the ending transaction); a dispatcher and a supervisor in the worker process; RQ transport with JSON messages; the cleanup executor; admission limits; `python -m app.workers`; endpoints `GET /jobs/{id}`, `POST /jobs/{id}/cancel`, `POST/GET /analyses`, `GET /analyses/{id}`, `POST /analyses/{id}/retry`, `DELETE /analyses/{id}`, `GET /usage` (submission **off** unless `CAE_ANALYSIS_SUBMISSION_ENABLED`); advisory `queue` and `worker` readiness checks; frontend API client, parsers and polling hook (no pages); Compose `redis` and `worker`; `dev.py worker/redis/rehearse`; a development-only rehearsal handler (KI-27). **Nothing is deployed for Phase 5 except the migration and the API code; no worker, no hosted Redis, no new credential.** Decisions: ADR-0015, D-049 to D-056, AM-12.
-- **What exists now:** everything from Phases 1 to 4 (deployed Render API `https://cae-api-ec8f.onrender.com` and Cloudflare Worker `https://codeatlas.ahamedali.workers.dev`; Supabase Auth with Google and GitHub sign-in; server-side token verification; `GET /api/v1/users/me`; the 13-table PostgreSQL model) plus the Phase 5 additions above. Still no repository access, acquisition, analysis, graph or AI code.
-- **Decisions in force:** D-001 to D-056 (D-043: you run all tests; D-046: account deletion will remove the `app.users` record and the Supabase identity; D-050: no worker or hosted Redis until the Phase 6 gate; D-051: `cae_worker` role with `DELETE` only on runs and sources; D-052: development-only rehearsal; D-053: proxy chain before Phase 6 submission opens). ADR-0001 to ADR-0015 Accepted; amendments AM-01 to AM-12. Earlier decisions stand: D-029 (no paid or usage-billed service without your approval), D-030 to D-034 (hosting), D-035 (project purpose and standards), D-038 to D-042, D-010 to D-013, D-021, D-022.
-- **Project purpose and standards (D-035):** a learning, real-use and portfolio project that friends use and recruiters may inspect; no mocks, fakes or placeholders in the product; real integrations, health checks, logging and tests; limitations always documented; essential quality is not traded for a free tier; no enterprise over-engineering, but nothing that has to be undone later.
-- **Open items:** (1) verify and approve Phase 5; (2) at the start of Phase 6: worker hosting and Redis (D-050, KI-29), the proxy-chain procedure (KI-09, D-053), the GitHub App (P-013); (3) with account deletion: KI-22, KI-23; (4) later: P-012 (Phase 8). Known issues: `docs/tracking/KNOWN_ISSUES.md` (KI-01 to KI-34; KI-08 and KI-17 closed, KI-24 mostly closed).
-- **Workflow:** you own all Git and GitHub operations; the builder delivers a ZIP without `.git` and secrets each phase; you give the builder the latest snapshot at each phase start (ADR-0002).
-- **Environment:** Windows 11; Git 2.51.0, Python 3.13.7, Node v22.19.0, npm 11.8.0, Docker 29.2.1, Compose v5.0.2, WSL2 (Ubuntu); Docker, GitHub Actions, Supabase, Render and Cloudflare verified in use by you through Phase 4. Local PostgreSQL via `python scripts/dev.py db` (port 54329), local Redis via `python scripts/dev.py redis` (port 63790). Native Windows runs the worker with RQ's `SimpleWorker`; the Docker worker forks (KI-30). Builder sandbox: Python 3.12.3, Node 22.23.5, no Docker, no browser, no access to provider dashboards; it does not persist between conversations, and its background processes end with each command.
+- **Project:** GitHub Codebase Archaeology Engine / CodeAtlas (portfolio and learning project; repository `codebase-archaeology-engine`, no license by decision). Specification package unchanged in `docs/spec/`; approved decisions overlay it (`DECISION_LOG.md`, `tracking/SPEC_AMENDMENTS.md`).
+- **Current phase:** 7, implemented and awaiting your verification (`setup/PHASE_7_VERIFICATION.md`).
+- **Approved:** Phase 0 (2026-12-01), 1 (12-04), 2 (12-10), 3 (12-12), 4 (12-15), 5 (12-22), 6 (12-24, TE-052). Evidence in section 13 and `tracking/TEST_EVIDENCE.md`.
+- **What exists:** Google and GitHub sign-in; GitHub App connection; bounded acquisition of public and private repositories; a queued job with a separate worker; **parsing of Python, JavaScript, TypeScript, Java and C++ (partial) into symbols, imports and redacted excerpts, stored and browsable per file** (ADR-0018, `LANGUAGE_SUPPORT.md`). Schema `0005`, OpenAPI 0.4.0, engine 0.7.0. No graph, search, findings or AI.
+- **Deployed:** API `https://cae-api-ec8f.onrender.com` (Render free), frontend `https://codeatlas.ahamedali.workers.dev` (Cloudflare Workers Static Assets), Supabase. Deployed at Phase 6; Phase 7 not yet deployed. **No hosted worker or Redis; production submission is refused.**
+- **Decisions in force:** D-001 to D-060. Most important: **strict $0 budget, permanently** (D-060); worker local until a free option is chosen at Phase 9; you own Git and GitHub; you run the full test suites and the builder may run test files it adds or changes; no mocks or placeholders in the product (D-035).
+- **Environment:** Windows 11; Git 2.51.0, Python 3.13.7, Node v22.19.0, npm 11.8.0, Docker 29.2.1, Compose v5.0.2, WSL2. Local PostgreSQL port 54329, Redis 16379 (both follow the URLs in `.env`). The builder's sandbox does not persist and has no Windows, Docker or browser.
 
 ## 2. Specification package
 
@@ -156,11 +148,12 @@ Setup is phase-based; do not create or expose credentials prematurely.
 - [x] Supabase project, Auth, provider callback and redirect URLs (Phase 3; verified live 2026-12-12, TE-043).
 - [x] Google provider credentials (Phase 3; sign-in verified live).
 - [x] GitHub OAuth provider credentials for identity login, separate from the GitHub App (Phase 3; sign-in verified live).
-- [ ] GitHub App: `docs/setup/GITHUB_APP_SETUP.md` (yours, Phase 6 verification).
+- [x] GitHub App set up and verified in Phase 6 (TE-052).
 - [x] PostgreSQL connection, migrations and test DB: baseline (`app.users`, `0001`, `cae_app`) verified in Phase 3.
 - [x] Phase 4 schema (`0002`): verified and approved 2026-12-15 (D-049).
-- [ ] Phase 5 (`0003`): your tests, local migration, CI and deploy (`setup/PHASE_5_VERIFICATION.md`).
-- [x] Redis and RQ locally (Compose, Phase 5); [ ] hosted Redis and a deployed worker: decided at the Phase 6 gate (D-050).
+- [x] Phase 5 (`0003`) and Phase 6 (`0004`) verified and deployed.
+- [ ] Phase 7 (`0005`): your verification and deploy.
+- [x] Redis and RQ locally (Compose, Phase 5); [ ] hosted Redis and a deployed worker: free options only, at Phase 9 (D-060).
 - [ ] Neo4j Aura/local, credentials, constraints and test projection (Phase 8).
 - [ ] xAI API account/key, model evaluation and quota/cost guardrails (Phase 12).
 - [x] GitHub Actions CI runs on push (verified Phases 1 & 2).
@@ -170,7 +163,7 @@ Setup is phase-based; do not create or expose credentials prematurely.
 - [x] Approved GitHub Actions deployment workflow run (approval requested and granted); Render and Cloudflare deployed and verified green on commit `80f59b6` (2026-12-10).
 - [x] Pass all 13 live smoke checks with the corrected script (KI-16 closed) and inspect in a browser (demo-tier notice, Build line, `CAE API - Alive` verified 2026-12-10).
 - [ ] Proxy-chain procedure (section 8) before Phase 6 opens submission to real users (D-053).
-- [ ] Worker deployment and `cae_worker` role (`backend/sql/worker_role.sql`): decided at the Phase 6 gate (D-031, D-050).
+- [ ] Worker deployment (free options only, Phase 9) and `cae_worker` role (`backend/sql/worker_role.sql`): decided at the Phase 6 gate (D-031, D-050).
 - [ ] Setup and operations instructions verified by user.
 
 Do not place actual credentials in this file or chat. Use secret manager/environment configuration.
@@ -183,8 +176,8 @@ Do not place actual credentials in this file or chat. Use secret manager/environ
 3. Authentication and account boundary — **APPROVED**
 4. PostgreSQL data foundations and migrations — **APPROVED**
 5. Background job/worker lifecycle — **APPROVED**
-6. Repository acquisition — **IMPLEMENTED, AWAITING VERIFICATION**
-7. Analysis engine foundations and five-language adapters
+6. Repository acquisition — **APPROVED**
+7. Analysis engine foundations and five-language adapters — **IMPLEMENTED, AWAITING VERIFICATION**
 8. Persisted analysis and Neo4j projection
 9. Core workspace UI
 10. Graph, search and navigation
@@ -210,8 +203,8 @@ At each phase:
 ## 12. Current next steps
 
 1. Replace this file in Project Knowledge.
-2. Run `docs/setup/PHASE_6_VERIFICATION.md`; send results; approve Phase 6.
-3. Start Phase 7 in a new conversation with the ZIP and `PHASE_7_HANDOFF.md`.
+2. Run `setup/PHASE_7_VERIFICATION.md`; send results; approve Phase 7.
+3. Start Phase 8 in a new conversation with the ZIP and `PHASE_8_HANDOFF.md`.
 
 ## 13. Status updates
 
@@ -249,15 +242,18 @@ At each phase:
 | 2026-12-22 | Phase 5 | **APPROVED** | Your verification (TE-049); D-057 |
 | 2026-12-22 | Phase 6 | **AUTHORIZED**; starting ZIP verified (253/253), plan presented | TE-050; KI-35 to KI-37 |
 | 2026-12-23 | Phase 6 | **IMPLEMENTED, awaiting your verification** | D-058; TE-051; KI-35 to KI-43; Phase 7 handoff prepared, not authorized |
+| 2026-12-24 | Phase 6 | **APPROVED** | Your verification (TE-052); D-059 |
+| 2026-12-24 | Phase 7 | **AUTHORIZED**; starting ZIP verified (296/296); plan approved | TE-053; D-060 |
+| 2026-12-25 | Phase 7 | **IMPLEMENTED, awaiting your verification** | ADR-0018, AM-14; TE-054; Phase 8 handoff prepared, not authorized |
+
 
 ## 14. Continuity details (Document 08 section 12)
 
-- **Current architecture/decisions:** unchanged baseline plus amendments AM-01 to AM-12. ADR-0001 to ADR-0015 are Accepted. Module boundaries are in `docs/MODULE_MAP.md` and enforced by a backend test (new packages `integrations` and `workers`).
-- **Pending setup credentials/resources (names only, no secrets):** all configured and in use as before: Cloudflare (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`), Render service `cae-api` (`RENDER_DEPLOY_HOOK_URL`, `CAE_SUPABASE_URL`, `CAE_DATABASE_URL`, `CAE_CORS_ALLOWED_ORIGINS`), Supabase project (Auth with Google and GitHub, Postgres roles `postgres` and `cae_app`), GitHub `production` environment (secrets `RENDER_DEPLOY_HOOK_URL`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `MIGRATION_DATABASE_URL`; variables `API_ORIGIN`, `WEB_ORIGIN`, `HOSTING_TIER`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`), Google OAuth client, GitHub OAuth App (login). Values are never recorded. **Not yet created, by decision:** the `cae_worker` database role and `CAE_REDIS_URL` (worker, Phase 6 gate), GitHub App (Phase 6), Neo4j (Phase 8), xAI key (Phase 12). See `docs/setup/PROVIDER_CHECKLIST.md`. No payment method may be added anywhere without your approval (D-029); none has been.
-- **Tests and results:** `docs/tracking/TEST_EVIDENCE.md` through TE-047. TE-046: Phase 5 starting state and your Phase 4 evidence. TE-047: the builder's Phase 5 static checks, migration checks and manual smoke runs; **no automated test has been run for Phase 5**.
-- **Known issues:** `docs/tracking/KNOWN_ISSUES.md` KI-01 to KI-34; specification items in `docs/tracking/SPEC_ISSUES_REGISTER.md`.
-- **Git state:** repository `https://github.com/iahamedalii/codebase-archaeology-engine`, branch `main`. At the Phase 5 start `main` held Phase 4 and its approval. The Phase 5 commit is yours to make.
-- **Snapshot identity:** each builder ZIP contains `SNAPSHOT_MANIFEST.sha256`; `python scripts/snapshot.py verify` compares a folder with it. Always generate handoff snapshots with `python scripts/snapshot.py make` so directory paths are preserved.
-- **Files changed in Phase 5:** listed in `docs/tracking/phase-reports/PHASE_5_REPORT.md` section 2; no file was removed.
-- **Environment state:** the builder's sandbox does not persist between conversations; resume by uploading the latest snapshot (`python scripts/snapshot.py make`) and verifying it first.
-- **Next exact step:** you verify Phase 6 (`docs/setup/PHASE_6_VERIFICATION.md`) and approve it, or report failures.
+- **Architecture and decisions:** unchanged baseline plus AM-01 to AM-14; ADR-0001 to ADR-0018. Module boundaries: `MODULE_MAP.md`, enforced by a test.
+- **Configured credentials (names only):** as before (Cloudflare, Render, Supabase, GitHub `production` environment, Google and GitHub OAuth, GitHub App locally). **Not created, by decision:** `cae_worker` role and hosted `CAE_REDIS_URL` (no hosted worker), Neo4j (Phase 8), xAI key (Phase 12). Note that a strict $0 budget constrains the Phase 12 model choice. No payment method anywhere.
+- **Tests:** through TE-054. The full backend suite has not been run for Phase 7.
+- **Known issues:** `tracking/KNOWN_ISSUES.md` KI-01 to KI-52.
+- **Git:** `https://github.com/iahamedalii/codebase-archaeology-engine`, branch `main`; commits are yours.
+- **Snapshot:** each builder ZIP has `SNAPSHOT_MANIFEST.sha256`; `python scripts/snapshot.py verify` compares a folder with it.
+- **Files changed in Phase 7:** `tracking/phase-reports/PHASE_7_REPORT.md` section 2.
+- **Next exact step:** you verify Phase 7.

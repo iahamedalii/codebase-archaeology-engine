@@ -5,9 +5,9 @@
   python scripts/dev.py setup    Create .venv, install backend and frontend dependencies from the locks.
   python scripts/dev.py api      Run the Flask API on http://127.0.0.1:5000 (auto-reload).
   python scripts/dev.py web      Run the Vite dev server on http://127.0.0.1:5173 (proxies /api).
-  python scripts/dev.py db       Start the local PostgreSQL (Docker Compose, port 54329).
+  python scripts/dev.py db       Start the local PostgreSQL (Docker Compose, port 54329 by default).
   python scripts/dev.py migrate  Apply database migrations to the database in your .env.
-  python scripts/dev.py redis    Start the local Redis (Docker Compose, port 63790).
+  python scripts/dev.py redis    Start the local Redis (Docker Compose, port 16379 by default).
   python scripts/dev.py worker   Run the background worker on this machine (needs db and redis).
   python scripts/dev.py worker-docker  Run the worker in Docker (Linux: real process isolation).
   python scripts/dev.py rehearse [--outcome ...]  Submit a development-only rehearsal job and
@@ -15,6 +15,9 @@
   python scripts/dev.py check    Run every lint, type, format and test check for both halves.
 
 Run `setup` once; use `api` and `web` in two terminals. Nothing here needs bash.
+
+CAE_DATABASE_URL and CAE_REDIS_URL (in your shell or in .env) choose where the services are. For
+one on this machine, `db` and `redis` publish the container on that URL's port.
 """
 
 import argparse
@@ -26,6 +29,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 BACKEND = ROOT / "backend"
@@ -34,11 +38,55 @@ VENV = ROOT / ".venv"
 PY_MIN, PY_MAX_EXCL = (3, 12), (3, 14)
 NODE_OK_MAJORS = {22: (22, 13), 24: (24, 0)}  # major -> minimum (major, minor)
 LOCAL_DB_PORT = 54329
-LOCAL_REDIS_PORT = 63790
-# Database 15 is the tests': they empty it. Development uses database 0.
-LOCAL_TEST_REDIS_URL = f"redis://127.0.0.1:{LOCAL_REDIS_PORT}/15"
-LOCAL_REDIS_URL = f"redis://127.0.0.1:{LOCAL_REDIS_PORT}/0"
-LOCAL_TEST_DB_URL = f"postgresql://cae:cae-local-only@127.0.0.1:{LOCAL_DB_PORT}/cae_test"
+# Below 49152: Windows (Hyper-V, WinNAT) can reserve ports in the range above it (KI-44).
+LOCAL_REDIS_PORT = 16379
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+ENV_FILE = ROOT / ".env"
+
+
+def setting(name: str) -> str:
+    """A variable from the shell, else from .env (read as the application reads it)."""
+    if os.environ.get(name):
+        return os.environ[name]
+    try:
+        lines = ENV_FILE.read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return ""
+    value = ""
+    for line in lines:
+        key, separator, rest = line.strip().removeprefix("export ").partition("=")
+        if separator and key.strip() == name:
+            rest = rest.strip()
+            if rest[:1] in ("'", '"'):
+                value = rest[1:].split(rest[0])[0]
+            else:
+                value = rest.split(" #")[0].strip()
+    return value
+
+
+def local_port(variable: str, default: int) -> int | None:
+    """The port of a service on this machine; None when the variable points somewhere else."""
+    url = setting(variable)
+    if not url:
+        return default
+    try:
+        parts = urlsplit(url)
+        return (parts.port or default) if parts.hostname in LOCAL_HOSTS else None
+    except ValueError:
+        sys.exit(f"{variable} is not a valid URL.")
+
+
+def test_database_url() -> str:
+    # Only the port comes from your settings: tests empty this database, so it is always the
+    # local Compose one, with its owner role.
+    port = local_port("CAE_DATABASE_URL", LOCAL_DB_PORT) or LOCAL_DB_PORT
+    return f"postgresql://cae:cae-local-only@127.0.0.1:{port}/cae_test"
+
+
+def test_redis_url() -> str:
+    # Database 15 is the tests': they empty it. Development uses database 0.
+    port = local_port("CAE_REDIS_URL", LOCAL_REDIS_PORT) or LOCAL_REDIS_PORT
+    return f"redis://127.0.0.1:{port}/15"
 
 
 def venv_python() -> Path:
@@ -125,25 +173,30 @@ def web() -> None:
     run([npm(), "run", "dev"], FRONTEND)
 
 
-def db() -> None:
+def _start_service(service: str, variable: str, default: int, port_variable: str) -> None:
+    port = local_port(variable, default)
+    if port is None:
+        sys.exit(f"{variable} points to another machine, so there is nothing to start here.")
     docker = shutil.which("docker")
     if docker is None:
-        sys.exit("Docker not found. Install Docker Desktop, or point CAE_DATABASE_URL elsewhere.")
-    run([docker, "compose", "up", "-d", "--wait", "db"], ROOT)
+        sys.exit(f"Docker not found. Install Docker Desktop, or point {variable} elsewhere.")
+    command = [docker, "compose", "up", "-d", "--wait", service]
+    run(command, ROOT, {port_variable: str(port)})
+
+
+def db() -> None:
+    _start_service("db", "CAE_DATABASE_URL", LOCAL_DB_PORT, "CAE_LOCAL_DB_PORT")
 
 
 def redis() -> None:
-    docker = shutil.which("docker")
-    if docker is None:
-        sys.exit("Docker not found. Install Docker Desktop, or point CAE_REDIS_URL elsewhere.")
-    run([docker, "compose", "up", "-d", "--wait", "redis"], ROOT)
+    _start_service("redis", "CAE_REDIS_URL", LOCAL_REDIS_PORT, "CAE_LOCAL_REDIS_PORT")
 
 
 def _local_service_env() -> dict[str, str]:
     """Defaults that point a development process at the Compose services, unless .env says more."""
     env = {"CAE_ENV": "development", "CAE_LOG_FORMAT": "console"}
-    if not os.environ.get("CAE_REDIS_URL"):
-        env["CAE_REDIS_URL"] = LOCAL_REDIS_URL
+    if not setting("CAE_REDIS_URL"):  # a shell variable would override what .env says
+        env["CAE_REDIS_URL"] = f"redis://127.0.0.1:{LOCAL_REDIS_PORT}/0"
     return env
 
 
@@ -187,8 +240,9 @@ def worker() -> None:
     """On Windows RQ cannot fork, so jobs run inside this process (SimpleWorker); in Docker or on
     Linux and macOS the worker forks a child per job. The job code is the same either way."""
     py = require_venv()
-    if not local_port_is_up(LOCAL_REDIS_PORT):
-        sys.exit("Redis is not running. Start it with: python scripts/dev.py redis")
+    port = local_port("CAE_REDIS_URL", LOCAL_REDIS_PORT)
+    if port is not None and not local_port_is_up(port):
+        sys.exit(f"Redis is not answering on port {port}. Start it: python scripts/dev.py redis")
     command = [py, "-m", "app.workers"]
     if sys.platform == "win32":
         _run_stoppable(command, BACKEND, _local_service_env())
@@ -220,22 +274,22 @@ def local_port_is_up(port: int) -> bool:
         return False
 
 
-def local_database_is_up() -> bool:
-    return local_port_is_up(LOCAL_DB_PORT)
-
-
 def check() -> None:
     py = require_venv()
     if not os.environ.get("CAE_TEST_DATABASE_URL"):
-        if local_database_is_up():
-            os.environ["CAE_TEST_DATABASE_URL"] = LOCAL_TEST_DB_URL
-            print(f"Database tests will use the local test database on port {LOCAL_DB_PORT}.")
+        database_url = test_database_url()
+        port = urlsplit(database_url).port
+        if port is not None and local_port_is_up(port):
+            os.environ["CAE_TEST_DATABASE_URL"] = database_url
+            print(f"Database tests will use the local test database on port {port}.")
         else:
             print("WARNING: database tests will be SKIPPED. Run `python scripts/dev.py db` first.")
     if not os.environ.get("CAE_TEST_REDIS_URL"):
-        if local_port_is_up(LOCAL_REDIS_PORT):
-            os.environ["CAE_TEST_REDIS_URL"] = LOCAL_TEST_REDIS_URL
-            print(f"Queue tests will use the local Redis on port {LOCAL_REDIS_PORT} (database 15).")
+        redis_url = test_redis_url()
+        port = urlsplit(redis_url).port
+        if port is not None and local_port_is_up(port):
+            os.environ["CAE_TEST_REDIS_URL"] = redis_url
+            print(f"Queue tests will use the local Redis on port {port} (database 15).")
         else:
             print("WARNING: queue tests will be SKIPPED. Run `python scripts/dev.py redis` first.")
     run([py, "-m", "ruff", "check", "."], BACKEND)

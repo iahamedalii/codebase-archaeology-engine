@@ -19,6 +19,8 @@ from app.application.errors import RepositoryCooldownError
 from app.application.job_lifecycle import JobLifecycle
 from app.application.job_runner import HandlerRegistry, JobRunner
 from app.application.jobs import JobService
+from app.composition import build_engine
+from app.config import Settings
 from app.config.process_env import inherited_process_environment
 from app.integrations.git_client import GitClient
 from app.integrations.workspace import WorkspaceCleaner
@@ -46,6 +48,7 @@ def _handler(
         WorkspaceCleaner(workspaces),
         ConnectionService(services.database, None, max_repository_bytes=10_000_000),
         AcquisitionLimits(10_000_000, 10_000_000, max_files, MAX_TEST_FILE_BYTES, 100),
+        build_engine(Settings(_env_file=None, env="test")),
     )
 
 

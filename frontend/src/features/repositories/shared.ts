@@ -8,7 +8,7 @@ export const linkClass = "text-accent underline underline-offset-4";
 const STATUS_WORDS: Record<Analysis["status"], string> = {
   pending: "Waiting",
   running: "Running",
-  core_completed: "Acquired",
+  core_completed: "Completed",
   core_failed: "Failed",
   cancelled: "Cancelled",
 };

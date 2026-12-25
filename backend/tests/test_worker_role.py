@@ -221,10 +221,12 @@ def _statements(text: str) -> set[str]:
 
 
 def test_worker_role_sql_grants_exactly_what_the_migration_grants() -> None:
-    migration = (BACKEND / "migrations" / "versions" / "0003_job_lifecycle.py").read_text("utf-8")
-    worker_block = migration[
-        migration.index("def _grant_worker_role") : migration.index("def downgrade")
-    ]
     sql = (BACKEND / "sql" / "worker_role.sql").read_text("utf-8")
 
-    assert _statements(worker_block) <= _statements(sql)
+    for name in ("0003_job_lifecycle.py", "0004_acquisition.py", "0005_analysis_engine.py"):
+        migration = (BACKEND / "migrations" / "versions" / name).read_text("utf-8")
+        # From the worker's grant function, or else from its first mention, to the downgrade.
+        marker = "def _grant_worker_role"
+        start = migration.index(marker if marker in migration else "rolname = 'cae_worker'")
+        worker_block = migration[start : migration.index("def downgrade")]
+        assert _statements(worker_block) <= _statements(sql), name

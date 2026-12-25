@@ -2,6 +2,6 @@
 
 __version__ = "0.1.0"
 
-# Recorded on every analysis run. There is no analysis engine until Phase 7; 0.6.0 identifies the
-# acquisition and inventory rules. Bump it whenever what a run records can change.
-ENGINE_VERSION = "0.6.0"
+# Recorded on every analysis run. 0.7.0 is the first with parsing: symbols, imports and excerpts
+# (ADR-0018). Bump it whenever what a run records can change, including a parser upgrade.
+ENGINE_VERSION = "0.7.0"

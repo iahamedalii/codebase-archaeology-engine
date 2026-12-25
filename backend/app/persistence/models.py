@@ -72,6 +72,34 @@ ERROR_WORKER_LOST = "WORKER_LOST"
 ERROR_JOB_TIMEOUT = "JOB_TIMEOUT"
 EVENT_JOB_ENQUEUE = "job.enqueue"
 
+# The engine's vocabulary (ADR-0018), spelled out here because persistence imports nothing above it.
+PARSE_STATUSES = ("parsed", "partial", "failed", "skipped")
+SYMBOL_KINDS = (
+    "class",
+    "interface",
+    "struct",
+    "union",
+    "enum",
+    "record",
+    "annotation",
+    "type_alias",
+    "namespace",
+    "function",
+    "method",
+    "constructor",
+)
+IMPORT_KINDS = (
+    "import",
+    "from",
+    "require",
+    "dynamic",
+    "reexport",
+    "static",
+    "include_quote",
+    "include_system",
+)
+IMPORT_RESOLUTIONS = ("internal", "external", "ambiguous", "unresolved")
+
 PROJECTION_STATUSES = ("pending", "writing", "validated", "failed", "cleanup")
 SNIPPET_KINDS = ("symbol_definition", "finding_evidence", "file_excerpt")
 
@@ -433,6 +461,10 @@ class AnalysisFile(Base):
         ),
         CheckConstraint(_one_of("kind", FILE_KINDS), name="kind"),
         CheckConstraint("size_bytes >= 0", name="size"),
+        CheckConstraint(_one_of("parse_status", PARSE_STATUSES), name="parse_status"),
+        CheckConstraint(
+            "error_lines >= 0 and symbol_count >= 0 and import_count >= 0", name="parse_counts"
+        ),
     )
 
     id: Mapped[UUID] = _uuid_pk()
@@ -445,6 +477,93 @@ class AnalysisFile(Base):
     language: Mapped[str | None] = mapped_column(String(32))
     # Null means the file will be analysed.
     exclusion_reason: Mapped[str | None] = mapped_column(String(32))
+    # Null for a file the engine does not parse (left out, or not a supported language).
+    parse_status: Mapped[str | None] = mapped_column(String(16))
+    parse_note: Mapped[str | None] = mapped_column(String(32))
+    error_lines: Mapped[int | None] = mapped_column(Integer)
+    symbol_count: Mapped[int | None] = mapped_column(Integer)
+    import_count: Mapped[int | None] = mapped_column(Integer)
+
+
+class AnalysisSymbol(Base):
+    """A declaration found in a file. Names and signatures are untrusted repository text."""
+
+    __tablename__ = "analysis_symbols"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["run_id", "file_id"],
+            [f"{SCHEMA}.analysis_files.run_id", f"{SCHEMA}.analysis_files.id"],
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("run_id", "ordinal", name="uq_analysis_symbols_run_id_ordinal"),
+        CheckConstraint(_one_of("kind", SYMBOL_KINDS), name="kind"),
+        CheckConstraint("start_line >= 1 and end_line >= start_line", name="lines"),
+        Index("ix_analysis_symbols_file", "run_id", "file_id", "ordinal"),
+        # Without it, deleting a run would search the table once per symbol.
+        Index(
+            "ix_analysis_symbols_parent_id",
+            "parent_id",
+            postgresql_where=text("parent_id is not null"),
+        ),
+    )
+
+    id: Mapped[UUID] = _uuid_pk()
+    run_id: Mapped[UUID] = mapped_column(Uuid)
+    file_id: Mapped[UUID] = mapped_column(Uuid)
+    parent_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(f"{SCHEMA}.analysis_symbols.id", ondelete="CASCADE")
+    )
+    ordinal: Mapped[int] = mapped_column(Integer)  # position in the run: path, then source order
+    kind: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(200))
+    qualified_name: Mapped[str] = mapped_column(String(500))
+    signature: Mapped[str] = mapped_column(String(300))
+    bases: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    annotations: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    start_line: Mapped[int] = mapped_column(Integer)
+    end_line: Mapped[int] = mapped_column(Integer)
+
+
+class AnalysisImport(Base):
+    """An import statement, and which file of the run it names, if that can be told."""
+
+    __tablename__ = "analysis_imports"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["run_id", "file_id"],
+            [f"{SCHEMA}.analysis_files.run_id", f"{SCHEMA}.analysis_files.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["run_id", "target_file_id"],
+            [f"{SCHEMA}.analysis_files.run_id", f"{SCHEMA}.analysis_files.id"],
+            name="fk_analysis_imports_target_file_id_analysis_files",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("run_id", "ordinal", name="uq_analysis_imports_run_id_ordinal"),
+        CheckConstraint(_one_of("kind", IMPORT_KINDS), name="kind"),
+        CheckConstraint(_one_of("resolution", IMPORT_RESOLUTIONS), name="resolution"),
+        CheckConstraint("resolution = 'internal' or target_file_id is null", name="target"),
+        CheckConstraint("line >= 1", name="line"),
+        Index("ix_analysis_imports_file", "run_id", "file_id", "ordinal"),
+        Index(
+            "ix_analysis_imports_target",
+            "run_id",
+            "target_file_id",
+            postgresql_where=text("target_file_id is not null"),
+        ),
+    )
+
+    id: Mapped[UUID] = _uuid_pk()
+    run_id: Mapped[UUID] = mapped_column(Uuid)
+    file_id: Mapped[UUID] = mapped_column(Uuid)
+    ordinal: Mapped[int] = mapped_column(Integer)
+    line: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(16))
+    specifier: Mapped[str] = mapped_column(String(500))
+    names: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    resolution: Mapped[str] = mapped_column(String(16))
+    target_file_id: Mapped[UUID | None] = mapped_column(Uuid)
 
 
 class SourceSnippet(Base):
@@ -462,11 +581,19 @@ class SourceSnippet(Base):
         CheckConstraint("content_sha256 ~ '^[0-9a-f]{64}$'", name="digest"),
         CheckConstraint("byte_size > 0 and byte_size = octet_length(content)", name="size"),
         Index("ix_source_snippets_run_id", "run_id", "file_id"),
+        Index(
+            "ix_source_snippets_symbol_id",
+            "symbol_id",
+            postgresql_where=text("symbol_id is not null"),
+        ),
     )
 
     id: Mapped[UUID] = _uuid_pk()
     run_id: Mapped[UUID] = mapped_column(Uuid)
     file_id: Mapped[UUID] = mapped_column(Uuid)
+    symbol_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey(f"{SCHEMA}.analysis_symbols.id", ondelete="CASCADE")
+    )
     kind: Mapped[str] = mapped_column(String(32))
     start_line: Mapped[int] = mapped_column(Integer)
     end_line: Mapped[int] = mapped_column(Integer)

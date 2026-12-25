@@ -159,12 +159,14 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 **Open:** KI-27 to KI-34; proxy chain before Phase 6 submission (D-053).
 
 ## Phase 6 - Repository acquisition
+**Status: APPROVED 2026-12-24 (D-059, TE-052).** Report: `phase-reports/PHASE_6_REPORT.md`.
 **Scope:** public URL acquisition, GitHub App install flow and repository picker, revision resolution, bounded clone/history, temp workspace, inventory/exclusions, submodule/LFS detection, SSRF defenses, cleanup.
 **Gate:** controlled public/private/invalid repositories tested; commit recorded; exclusions and cleanup verified; no repository code executed.
 **Approved decisions to honor:** D-014/AM-05 installation ownership validation is mandatory (ADR at phase start); ADR-0006 clone cleanup and disconnect behavior; privacy notice before private repositories go live.
 **Decisions:** P-010, P-011, P-013 (SI-05, SI-08, SI-12). **Needs from the user:** GitHub App creation (guided).
 
 ## Phase 7 - Analysis engine foundations
+**Status: IMPLEMENTED 2026-12-25, awaiting your verification** (D-059, D-060). Report: `phase-reports/PHASE_7_REPORT.md`; verification: `../setup/PHASE_7_VERIFICATION.md`.
 **Scope:** parser verification (Tree-sitter candidate), adapters for the five languages, shared IR, file/module/symbol/import extraction, parse-error and coverage handling, fixtures.
 **Gate:** fixtures for symbols/imports/errors/unsupported syntax/coverage pass; support levels documented honestly.
 **Approved decisions to honor:** ADR-0003 snippet selection rules and secret redaction are defined here; they cannot be added later without re-analysis.

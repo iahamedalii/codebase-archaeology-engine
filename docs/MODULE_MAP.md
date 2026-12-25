@@ -1,6 +1,6 @@
-# Module map (Phase 4)
+# Module map (Phase 7)
 
-Only modules that exist are listed. Directories from Document 02 sections 3.2 and 4.2 (`domain/`, `integrations/`, `analysis/`, `workers/`, most `features/`) are created in the phase that needs them, not before.
+Only modules that exist are listed. The first tables describe the Phase 4 base; later sections add to it.
 
 ## Backend (`backend/`)
 
@@ -48,6 +48,18 @@ The import rules are enforced by a test that reads source files; a violation fai
 | `test/` | Vitest setup and helpers |
 
 Client/server boundary: pages never call `fetch` or build URLs; they use TanStack Query with functions from `lib/api`. Server data lives in the query cache, not in global client state.
+
+## Phase 7 additions (analysis engine)
+
+| Path | Responsibility |
+|---|---|
+| `backend/app/analysis/ir.py` | The shared representation and its checked wire form |
+| `backend/app/analysis/engine.py`, `languages/` | Grammars and one extractor per language family. Loaded only by the parser process |
+| `backend/app/analysis/resolution.py`, `redaction.py`, `snippets.py` | Pure rules: import targets, secret redaction, excerpt selection |
+| `backend/app/application/parsing.py` | Parse the listed files, then assemble rows; the parser interface |
+| `backend/app/application/results.py`, `persistence/results.py` | Read and write symbols, imports and excerpts |
+| `backend/app/integrations/parser_child.py`, `parser_process.py` | The memory- and time-limited parser process (ADR-0018) |
+| `frontend/src/features/repositories/FileDetail.tsx` | A file's declarations, excerpts and imports |
 
 ## Phase 6 additions (acquisition)
 

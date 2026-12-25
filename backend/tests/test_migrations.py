@@ -10,7 +10,9 @@ TABLES = "select table_name from information_schema.tables where table_schema = 
 EXPECTED_TABLES = [
     "alembic_version",
     "analysis_files",
+    "analysis_imports",
     "analysis_runs",
+    "analysis_symbols",
     "cleanup_intents",
     "cleanup_steps",
     "dispatch_outbox",

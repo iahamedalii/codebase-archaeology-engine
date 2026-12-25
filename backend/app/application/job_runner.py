@@ -21,6 +21,7 @@ from app.application.job_errors import (
     TransientJobError,
 )
 from app.application.job_lifecycle import ClaimedJob, JobLifecycle, JobPolicy
+from app.application.parsing import AnalysisRows
 from app.observability.context import correlation_id_var
 
 logger = logging.getLogger(__name__)
@@ -100,6 +101,7 @@ class JobContext:
         *,
         visibility: str | None = None,
         provider_repo_id: int | None = None,
+        analysis: AnalysisRows | None = None,
     ) -> None:
         self._lifecycle.record_inventory(
             self.claim,
@@ -107,6 +109,7 @@ class JobContext:
             coverage,
             visibility=visibility,
             provider_repo_id=provider_repo_id,
+            analysis=analysis,
         )
 
     def poll(self) -> None:

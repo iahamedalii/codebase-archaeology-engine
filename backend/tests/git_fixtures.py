@@ -114,3 +114,19 @@ def build_repository(root: Path, owner: str = "octo", name: str = "demo") -> Fix
     _git(repository, "update-ref", "refs/heads/feature/x", feature)
     _git(repository, "tag", "-a", "v1", "-m", "version one", second)
     return Fixture(root, repository, head, first, feature, second)
+
+
+def build_files_repository(
+    root: Path, files: dict[str, bytes], owner: str = "octo", name: str = "code"
+) -> str:
+    """A one-commit repository holding exactly these files; returns the commit."""
+    repository = root / owner / f"{name}.git"
+    repository.mkdir(parents=True)
+    _git(repository, "init", "--bare", "--quiet", "--initial-branch=main")
+    for setting in ("uploadpack.allowReachableSHA1InWant", "uploadpack.allowAnySHA1InWant"):
+        _git(repository, "config", setting, "true")
+    for path, content in files.items():
+        _add(repository, "100644", _blob(repository, content), path)
+    head = _commit(repository, "one")
+    _git(repository, "update-ref", "refs/heads/main", head)
+    return head

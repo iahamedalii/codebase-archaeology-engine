@@ -308,3 +308,31 @@ Reported by you in the Phase 3 approval message; the builder did not observe or 
 - Frontend: `prettier --check`, `tsc`, `eslint`, `vite build`: pass. `verify_phase0.py`: 20 of 20.
 - Manual smoke runs, throwaway PostgreSQL 16 and Redis, git against local fixture repositories: `0004` upgrade, `alembic check`, downgrade and re-upgrade; acquisition by default branch with every fixture entry classified; disk limit, missing repository and revision, too many files; cancel during a stand-in long git command (stopped in 4 s, requested at 3 s, no process or file left); sweeper; connect flow, picker, state reuse, open-state limit and disconnect over HTTP with GitHub replaced by a stand-in; five worker stops.
 - **NOT RUN:** every automated test suite; anything against real GitHub; Windows; Docker (including the new image and the 512 MB measurement); a browser; CI; deployment.
+
+## TE-052 - Phase 6 verification and approval (you, reported 2026-12-24)
+- Windows 11, local, no paid service. `verify_phase0.py` 20/20; frontend 75 passed, typecheck, lint, build.
+- Three test-file regressions from the builder's Phase 6 snapshot, patched by you before approval: `test_github_client.py` (the `slug` argument was inside a `# noqa` comment) and `test_migrations.py` (two tables missing from `EXPECTED_TABLES`).
+- CI: all 9 jobs passed after the patch; the PostgreSQL and Redis job: 627 passed, 0 failed.
+- Real GitHub: public default branch and pinned tag (pallets/click, 8.1.7) with 40-character commit and 100-commit history; four refusals; App connect, private acquisition, uninstall revoked access; submodule excluded; 200 MB cap (torvalds/linux, django/django); cancel mid-copy (scikit-learn); deletion; `cae-workspaces` empty afterwards.
+- Worker stop: native Windows printed the stop message on the first Ctrl+C and exited on the second (a single press was not timed out). Docker worker stopped on one Ctrl+C.
+- Docker worker capped at 512 MB, acquiring numpy/numpy (about 185.6 MB): peak cgroup memory 148.0 MiB (28.9%), resting `docker stats` 92 MiB, not OOM-killed, workspace empty.
+- Deploy (reported with the plan approval, 2026-12-24): succeeded on free tiers from the green Phase 6 commit, API on Render and frontend on Cloudflare; no worker deployed. Your message said "Cloudflare Pages"; this project deploys as a Workers Static Assets site (D-030), so it is recorded as that.
+
+## TE-053 - Phase 7 starting state (builder, 2026-12-24)
+- ZIP SHA-256 `6e81434a1a442bdc53a90181614eef8c42ae601be28025db6519c21d9537e75f`, equal to the supplied checksum file; no unsafe paths, symlinks or `.git`.
+- `snapshot.py verify` PASS (296 of 296). Raw bytes differ only by CRLF line endings in the two patched test files.
+- Project Knowledge documents 01 to 09 equal the snapshot (line endings ignored); `spec/SPEC_MANIFEST.sha256` OK; the uploaded handoff equals the repository copy. `verify_phase0.py` 20/20.
+- Found: five files under `.github/modernize/` (VS Code Java-modernisation extension hooks, ignored by their own nested `.gitignore`) are in the ZIP and manifest; one holds a local user path (KI-45). `dev.py` overrides `CAE_REDIS_URL` from `.env` with its default (KI-44). `CAPABILITY_COVERAGE.md` still says nothing is implemented.
+- Parser research in a throwaway environment, outside the repository: `tree-sitter` 0.27.0 with grammars python 0.25.0, javascript 0.25.0, typescript 0.23.2, java 0.23.5, cpp 0.23.4 (MIT; Windows and Linux wheels). numpy 16.8 MB of source parsed in 5.8 s at 50 MB peak RSS. A 1 MB input of repeated `a<` drove C++ to 3.1 GB and TypeScript to 1.2 GB; under a memory limit the process dies and cannot catch it.
+- **NOT RUN:** every automated test suite; Windows; Docker; deployment.
+
+## TE-054 - Phase 7 builder checks (2026-12-24 to 25, Linux sandbox, Python 3.12.3, PostgreSQL 16, Redis 7)
+- Test files added or changed (D-060): `test_engine_extraction.py`, `test_engine_results.py`, `test_parser_process.py`, `test_analysis_job.py`, `test_dev_script.py`, `test_acquisition.py`, `test_migrations.py`, `test_worker_role.py`, `test_runtime_role.py`; together 136 passed on the finished code.
+- `alembic upgrade head`, `check` (no drift), `downgrade 0004`, `upgrade head`: succeeded on a throwaway database.
+- `ruff check`, `ruff format --check`, `mypy` (Linux and `--platform win32`): clean.
+- Frontend: `format:check`, `lint`, `typecheck`, `build` passed.
+- **Outside the permission, recorded:** `npm run check` was run and included the whole frontend suite (76 passed); `test_module_boundaries.py`, unchanged, was included in two backend runs (passed).
+- Smoke, real `python -m app.workers` (forking) cloning from GitHub: click 3.5 s, petclinic 2.5 s, express 2.1 s, numpy 15.1 s, fmt 5.3 s, zod 5.0 s; none failed; parser memory cap reported as enforced. Highest summed RSS of worker, parser and git 242 MB (counts shared pages more than once; not a cgroup figure). Three large runs: 45,261 symbols in 20.5 MB with indexes, 13,214 imports in 4.3 MB, 6,000 excerpts in 4.0 MB. Deleting the numpy run: 1.1 s.
+- Found and fixed during these checks: memory held between files made a later legitimate file fail (retry in a fresh child); C function-pointer fields listed as methods (test added).
+- Hostile inputs: repeated `a<` at 128 KB and 1 MB (C++) and 1 MB (TypeScript) stopped by the limit; the next file parsed.
+- **NOT RUN:** the full backend suite; anything on Windows (including the Job Object limit and `dev.py` there); Docker image, Compose and the 512 MB container; a browser; CI; deployment and migration `0005` on Supabase.

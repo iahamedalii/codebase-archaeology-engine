@@ -10,6 +10,7 @@ from sqlalchemy.exc import ProgrammingError
 
 from app.application.analyses import RepositoryRef, SubmissionOutcome
 from app.application.quota import RefundOutcome
+from app.application.results import ResultService
 from conftest import (
     BACKEND,
     Services,
@@ -91,6 +92,10 @@ FORBIDDEN = [
     "update app.cleanup_steps set status = 'done'",
     "insert into app.job_attempts default values",
     "insert into app.source_snippets default values",
+    "insert into app.analysis_symbols default values",
+    "insert into app.analysis_imports default values",
+    "delete from app.analysis_symbols",
+    "delete from app.analysis_imports",
     "create table app.sneaky (id int)",
     "drop table app.usage_events",
 ]
@@ -122,6 +127,15 @@ def _privileges(url: str) -> list[tuple[object, ...]]:
         "where grantee = 'cae_app' and table_schema = 'app'",
     )
     return sorted(tables + columns, key=str)
+
+
+def test_the_api_role_can_read_results(role_database: str, restricted: Services) -> None:
+    account = create_account(role_database)
+    run_id = restricted.analyses.submit(account, RepositoryRef("octo", "one")).run_id
+    results = ResultService(restricted.database)
+
+    assert results.list_symbols(account, run_id).items == []
+    assert results.list_imports(account, run_id).items == []
 
 
 def test_the_setup_script_grants_exactly_what_the_migrations_grant(role_database: str) -> None:

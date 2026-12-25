@@ -7,7 +7,8 @@ It walks the real stages, checks for a cancel and a stop request as a real handl
 the run with the all-zero commit hash (a hash Git can never produce) so a rehearsal can never be
 mistaken for a real analysis.
 
-This is tracked scaffolding: Phase 7 removes it once the real pipeline can fail on demand (KI-27).
+This is tracked scaffolding, kept because the real-process shutdown tests need a job that hangs
+on demand (KI-27). Production settings refuse it.
 """
 
 import time

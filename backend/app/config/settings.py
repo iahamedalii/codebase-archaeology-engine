@@ -121,8 +121,8 @@ class Settings(BaseSettings):
     redis_key_prefix: str = "cae"
     queue_name: str = Field(default="analysis", pattern=r"^[a-z][a-z0-9_-]{0,31}$")
 
-    # Submitting an analysis is built and tested but switched off until Phase 6 gives it something
-    # real to run. Local development turns it on with a development-only rehearsal handler.
+    # Submitting an analysis is off unless switched on. Production refuses it (below) until a
+    # worker is hosted; local development switches it on in .env.
     analysis_submission_enabled: bool = False
 
     # Where acquisition puts temporary repository copies, one directory per run.
@@ -148,6 +148,19 @@ class Settings(BaseSettings):
     acquire_max_file_bytes: int = Field(default=1_048_576, ge=1_024, le=16_777_216)
     acquire_timeout_seconds: int = Field(default=300, ge=10, le=3_600)
     acquire_history_depth: int = Field(default=100, ge=1, le=1_000)
+    # The analysis engine (ADR-0018). The parser runs in its own process: this is what it may use
+    # on top of what it needs to start, and how long one file may take.
+    parse_memory_mb: int = Field(default=256, ge=64, le=4_096)
+    parse_timeout_seconds: int = Field(default=10, ge=1, le=120)
+    parse_max_failures: int = Field(default=25, ge=0, le=1_000)
+    analysis_max_symbols: int = Field(default=50_000, ge=100, le=500_000)
+    analysis_max_imports: int = Field(default=50_000, ge=100, le=500_000)
+    # Excerpts of definitions (ADR-0003): per excerpt, per run and per account.
+    snippet_max_lines: int = Field(default=40, ge=1, le=200)
+    snippet_max_bytes: int = Field(default=4_096, ge=256, le=16_384)
+    snippet_max_per_run: int = Field(default=2_000, ge=0, le=20_000)
+    snippet_max_run_mb: int = Field(default=2, ge=0, le=50)
+    snippet_max_user_mb: int = Field(default=20, ge=0, le=500)
 
     # ADR-0005 clause 16: after this many failures caused by the repository or the request, the
     # same repository is refused for a while.
@@ -235,9 +248,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _no_production_submission_before_analysis_exists(self) -> Self:
-        # Acquisition alone is not an analysis, and a submission spends quota. Phase 7 removes this.
+        # No worker is hosted (D-060), so a production submission would spend quota and wait
+        # forever. Remove this together with hosting a worker.
         if self.env == "production" and self.analysis_submission_enabled:
-            raise ValueError("analysis_submission_enabled stays off in production until Phase 7")
+            raise ValueError(
+                "analysis_submission_enabled stays off in production until a worker is hosted"
+            )
         return self
 
     @field_validator("redis_key_prefix")

@@ -44,3 +44,6 @@ Thumbs.db
 *.log
 tmp/
 .workspaces/
+
+# Editor extension runtime files: local paths, not part of the project.
+.github/modernize/

@@ -22,6 +22,14 @@ const STAGE_WORDS: Record<JobStatus["stage"], string> = {
   cleanup: "Removing the temporary copy",
 };
 
+const ANALYSIS_WORDS: Record<string, string> = {
+  completed:
+    "Declarations and imports as written in the code. Nothing was run, so anything decided while a program runs is not here. Choose a file to see them.",
+  no_supported_files:
+    "No file here is in a language that can be parsed (Python, JavaScript, TypeScript, Java, C++).",
+  not_available: "Listed, not parsed: this run was made before code analysis existed.",
+};
+
 function Progress({ job }: { job: JobStatus }) {
   const token = useApiToken();
   const client = useQueryClient();
@@ -165,8 +173,7 @@ export function AnalysisPage() {
           {data.status === "core_completed" && data.coverage && (
             <>
               <p className="max-w-prose text-secondary text-ink-secondary">
-                Acquired, not analysed: this is what the commit contains. Analysis of the code is
-                not built yet.
+                {ANALYSIS_WORDS[data.coverage.analysis] ?? ANALYSIS_WORDS["not_available"]}
               </p>
               <CoverageSummary coverage={data.coverage} />
               <FileList analysisId={data.id} />

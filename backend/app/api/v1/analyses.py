@@ -1,12 +1,16 @@
 """Analyses: submit, read, retry, delete (Doc 04 s7). Cancelling and status are under ``/jobs``.
 
+Symbols and imports are read-only results of a completed run.
+
 Submitting is off unless ``CAE_ANALYSIS_SUBMISSION_ENABLED`` is set, and production refuses that
-setting until Phase 7: a run copies and lists a repository but does not analyse it yet.
+setting until a worker is hosted (D-060): a submitted run would wait for one that never comes.
 """
 
 import base64
 import binascii
 from collections.abc import Callable
+from dataclasses import asdict
+from typing import Any
 from uuid import UUID
 
 from flask import Blueprint, Response, jsonify, request
@@ -130,16 +134,7 @@ def list_files(analysis_id: UUID) -> Response:
     )
     return jsonify(
         {
-            "items": [
-                {
-                    "path": item.path,
-                    "kind": item.kind,
-                    "size_bytes": item.size_bytes,
-                    "language": item.language,
-                    "exclusion_reason": item.exclusion_reason,
-                }
-                for item in page.items
-            ],
+            "items": [{**asdict(item), "id": str(item.id)} for item in page.items],
             "next_cursor": None
             if page.next_after is None
             else base64.urlsafe_b64encode(page.next_after.encode()).decode(),
@@ -161,6 +156,83 @@ def _read_cursor(cursor: str | None) -> str | None:
 
 def _bad_parameter(name: str) -> ApiError:
     return ApiError("INVALID_REQUEST", f"{name} is not valid.", 400, {"fields": [name]})
+
+
+def _limit() -> int:
+    raw = request.args.get("limit", "100")
+    if not raw.isdigit():
+        raise _bad_parameter("limit")
+    return int(raw)
+
+
+def _ordinal_cursor() -> int | None:
+    raw = request.args.get("cursor")
+    if raw is None:
+        return None
+    if not raw.isdigit() or len(raw) > 9:
+        raise _bad_parameter("cursor")
+    return int(raw)
+
+
+def _file_id() -> UUID | None:
+    raw = request.args.get("file_id")
+    if raw is None:
+        return None
+    try:
+        return UUID(raw)
+    except ValueError as error:
+        raise _bad_parameter("file_id") from error
+
+
+def _plain(entry: Any) -> dict[str, Any]:
+    """A result dataclass as JSON: ids become strings."""
+    return {k: str(v) if isinstance(v, UUID) else v for k, v in asdict(entry).items()}
+
+
+def _page(items: list[Any], next_after: int | None) -> Response:
+    return jsonify(
+        {
+            "items": [_plain(item) for item in items],
+            "next_cursor": None if next_after is None else str(next_after),
+        }
+    )
+
+
+@bp.get("/analyses/<uuid:analysis_id>/symbols")
+@require_account
+def list_symbols(analysis_id: UUID) -> Response:
+    page = require_services().results.list_symbols(
+        current_account(),
+        analysis_id,
+        file_id=_file_id(),
+        kind=request.args.get("kind"),
+        after=_ordinal_cursor(),
+        limit=_limit(),
+    )
+    return _page(page.items, page.next_after)
+
+
+@bp.get("/analyses/<uuid:analysis_id>/symbols/<uuid:symbol_id>")
+@require_account
+def get_symbol(analysis_id: UUID, symbol_id: UUID) -> Response:
+    """One declaration with its stored excerpt: untrusted repository text."""
+    detail = require_services().results.get_symbol(current_account(), analysis_id, symbol_id)
+    excerpt = None if detail.excerpt is None else asdict(detail.excerpt)
+    return jsonify({**_plain(detail.symbol), "excerpt": excerpt})
+
+
+@bp.get("/analyses/<uuid:analysis_id>/imports")
+@require_account
+def list_imports(analysis_id: UUID) -> Response:
+    page = require_services().results.list_imports(
+        current_account(),
+        analysis_id,
+        file_id=_file_id(),
+        resolution=request.args.get("resolution"),
+        after=_ordinal_cursor(),
+        limit=_limit(),
+    )
+    return _page(page.items, page.next_after)
 
 
 @bp.post("/analyses/<uuid:analysis_id>/retry")

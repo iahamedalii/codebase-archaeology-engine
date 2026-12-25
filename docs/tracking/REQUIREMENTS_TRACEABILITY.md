@@ -27,8 +27,8 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | FR-02 | Analysis job lifecycle | P4, P5, P9 | Job-state tests (P5); UI status (P9) [AM-02] | IN PROGRESS | P4: job, attempt and dispatch records. P5: lifecycle (claim, stages, retry, cancel, recovery, shutdown), status and cancel endpoints; manual smoke by the builder (TE-047), tests written, NOT RUN. No production handler until P6/P7; UI status is P9 |
 | FR-03 | Repository intelligence overview | P7, P8, P9 | Overview backed by computed data only | NOT STARTED | - |
 | FR-04 | Repository structure exploration | P6, P9 | Inventory (P6); tree/detail UI (P9) [AM-01: excerpts only] | NOT STARTED | - |
-| FR-05 | Symbol intelligence | P7, P8, P10 | Fixtures with expected symbols | NOT STARTED | - |
-| FR-06 | Dependency intelligence | P7, P8, P10, P11 | Edge fixtures; reverse deps; graph UI | NOT STARTED | - |
+| FR-05 | Symbol intelligence | P7, P8, P10 | Fixtures with expected symbols | IN PROGRESS | P7 part: extraction, storage, read endpoints and file view (TE-054); graph and search later |
+| FR-06 | Dependency intelligence | P7, P8, P10, P11 | Edge fixtures; reverse deps; graph UI | IN PROGRESS | P7 part: extraction, storage, read endpoints and file view (TE-054); graph and search later |
 | FR-07 | Circular dependency detection | P11 | Known-cycle and non-cycle repos | NOT STARTED | - |
 | FR-08 | Potential unused-code analysis | P11 | False-positive fixtures | NOT STARTED | - |
 | FR-09 | Architectural boundary analysis | P11 | Controlled repos with evidence | NOT STARTED | - |

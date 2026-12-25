@@ -29,9 +29,10 @@ from app.application.job_errors import (
     PermanentJobError,
     TransientJobError,
 )
+from app.application.parsing import AnalysisRows, snippet_coverage
 from app.application.quota import QuotaService
 from app.persistence import files as file_rows
-from app.persistence import jobs
+from app.persistence import jobs, results
 from app.persistence.database import Database
 from app.persistence.models import (
     CORE_CANCELLED,
@@ -186,8 +187,9 @@ class JobLifecycle:
         *,
         visibility: str | None = None,
         provider_repo_id: int | None = None,
+        analysis: AnalysisRows | None = None,
     ) -> None:
-        """Store what the commit contains, all of it or none of it."""
+        """Store what the commit contains and what was found in it, all of it or none of it."""
         with self._database.transaction() as session:
             lock_by_id(session, claim.owner_id)
             if not jobs.renew_lease(session, claim.attempt_id, self._policy.lease):
@@ -196,6 +198,9 @@ class JobLifecycle:
             if source_id is None:
                 raise LeaseLostError
             file_rows.insert_files(session, claim.run_id, files)
+            if analysis is not None:
+                snippets = _store_analysis(session, claim, analysis)
+                coverage = {**coverage, "snippets": snippets}
             file_rows.set_coverage(session, claim.run_id, coverage)
             if visibility is not None and provider_repo_id is not None:
                 file_rows.set_source_facts(
@@ -353,3 +358,34 @@ class JobLifecycle:
         ceiling = min(self._policy.retry_max, self._policy.retry_base * (2**exponent))
         jittered: timedelta = ceiling * self._rng.uniform(0.5, 1.0)
         return jittered
+
+
+def _store_analysis(session: Session, claim: ClaimedJob, analysis: AnalysisRows) -> dict[str, Any]:
+    """Write symbols, imports and excerpts; returns the excerpts' coverage.
+
+    Under the account lock the caller holds, so two runs cannot both take the last of the
+    account's excerpt allowance.
+    """
+    ids = results.file_ids(session, claim.run_id)
+
+    def with_file(row: Mapping[str, Any]) -> dict[str, Any]:
+        stored = {key: value for key, value in row.items() if key not in ("path", "target_path")}
+        stored.update(run_id=claim.run_id, file_id=ids[row["path"]])
+        if "target_path" in row:
+            stored["target_file_id"] = (
+                None if row["target_path"] is None else ids[row["target_path"]]
+            )
+        return stored
+
+    results.insert_symbols(session, map(with_file, analysis.symbols))
+    results.insert_imports(session, map(with_file, analysis.imports))
+    remaining = analysis.max_user_snippet_bytes - results.snippet_bytes_of_owner(
+        session, claim.owner_id, without_run=claim.run_id
+    )
+    kept: list[Mapping[str, Any]] = []
+    for snippet in analysis.snippets:
+        if snippet["byte_size"] <= remaining:
+            kept.append(snippet)
+            remaining -= snippet["byte_size"]
+    results.insert_snippets(session, map(with_file, kept))
+    return snippet_coverage(kept, len(analysis.snippets))

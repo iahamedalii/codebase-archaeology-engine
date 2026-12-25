@@ -1,11 +1,12 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
-import { listAnalysisFiles, type Coverage } from "../../lib/api";
+import { listAnalysisFiles, type Coverage, type InventoryFile } from "../../lib/api";
 import { useApiToken } from "../auth/useApiToken";
 import { useAuth } from "../auth/useAuth";
 import { ErrorLine } from "../system/ErrorLine";
-import { buttonClass } from "./shared";
+import { FileDetail } from "./FileDetail";
+import { buttonClass, linkClass } from "./shared";
 
 const REASONS: Record<string, string> = {
   binary: "Binary",
@@ -21,6 +22,60 @@ const REASONS: Record<string, string> = {
   vendored: "Third-party code",
 };
 const reasonWords = (reason: string): string => REASONS[reason] ?? reason;
+
+const PARSE_NOTES: Record<string, string> = {
+  resource_limit: "needed too much memory",
+  timeout: "took too long",
+  extractor_error: "could not be read",
+  too_many_failures: "too many files before it failed",
+};
+
+/** What happened to a file: why it was left out, or what parsing found. */
+function resultWords(file: InventoryFile): string {
+  if (file.exclusion_reason !== null) return reasonWords(file.exclusion_reason);
+  if (file.parse_status === null) return "";
+  if (file.parse_status === "failed" || file.parse_status === "skipped") {
+    const note = file.parse_note === null ? "" : (PARSE_NOTES[file.parse_note] ?? file.parse_note);
+    return `Not parsed: ${note}`;
+  }
+  const found = `${file.symbol_count ?? 0} declarations, ${file.import_count ?? 0} imports`;
+  const lines = file.error_lines ?? 0;
+  return file.parse_status === "partial" ? `${found}; ${lines} lines unreadable` : found;
+}
+
+const counted = (counts: Record<string, number>): string =>
+  Object.entries(counts)
+    .filter(([, count]) => count > 0)
+    .map(([name, count]) => `${name.replaceAll("_", " ")} ${count}`)
+    .join(", ");
+
+function AnalysisTotals({ coverage }: { coverage: Coverage }) {
+  const { parsing, symbols, imports, snippets } = coverage;
+  if (!parsing || !symbols || !imports || !snippets) return null;
+  const { parsed, partial, failed, skipped } = parsing;
+  return (
+    <>
+      <p>Files parsed: {counted({ completely: parsed, partly: partial, failed, skipped })}.</p>
+      <p>
+        {symbols.total} declarations{symbols.total > 0 && `: ${counted(symbols.by_kind)}`}.
+      </p>
+      <p>
+        {imports.total} imports{imports.total > 0 && `: ${counted(imports.by_resolution)}`}.
+      </p>
+      <p>
+        {snippets.total} excerpts kept, {snippets.redacted} with something redacted.
+        {snippets.left_out_by_account_limit > 0 &&
+          ` ${snippets.left_out_by_account_limit} left out: your account's storage limit.`}
+      </p>
+      {(symbols.truncated || imports.truncated) && (
+        <p className="text-status-warning">A per-run limit was reached: the lists are cut off.</p>
+      )}
+      {parsing.memory_capped === false && (
+        <p className="text-status-warning">This worker could not limit the parser's memory.</p>
+      )}
+    </>
+  );
+}
 
 export function CoverageSummary({ coverage }: { coverage: Coverage }) {
   const { files, history } = coverage;
@@ -42,6 +97,7 @@ export function CoverageSummary({ coverage }: { coverage: Coverage }) {
         History copied: {history.commits} {history.commits === 1 ? "commit" : "commits"}
         {history.truncated ? ` (limited to a depth of ${history.requested_depth})` : ""}.
       </p>
+      <AnalysisTotals coverage={coverage} />
       {files.excluded > 0 && (
         <ul className="list-disc pl-5 text-ink-secondary">
           {Object.entries(files.excluded_by_reason).map(([reason, count]) => (
@@ -66,6 +122,7 @@ export function FileList({ analysisId }: { analysisId: string }) {
   const { userId } = useAuth();
   const token = useApiToken();
   const [excluded, setExcluded] = useState<boolean | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const files = useInfiniteQuery({
     queryKey: ["account", userId, "files", analysisId, excluded],
     initialPageParam: null as string | null,
@@ -103,19 +160,41 @@ export function FileList({ analysisId }: { analysisId: string }) {
               <th className="py-1 pr-4 font-normal">Path</th>
               <th className="py-1 pr-4 font-normal">Language</th>
               <th className="py-1 pr-4 text-right font-normal">Bytes</th>
-              <th className="py-1 font-normal">Left out because</th>
+              <th className="py-1 font-normal">Result</th>
             </tr>
           </thead>
           <tbody>
             {items.map((file) => (
-              <tr key={file.path} className="border-b border-border">
-                <td className="break-all py-1 pr-4 font-mono">{file.path}</td>
-                <td className="py-1 pr-4">{file.language ?? ""}</td>
-                <td className="py-1 pr-4 text-right">{file.size_bytes.toLocaleString()}</td>
-                <td className="py-1">
-                  {file.exclusion_reason === null ? "" : reasonWords(file.exclusion_reason)}
-                </td>
-              </tr>
+              <Fragment key={file.path}>
+                <tr className="border-b border-border">
+                  <td className="break-all py-1 pr-4 font-mono">
+                    {file.parse_status === "parsed" || file.parse_status === "partial" ? (
+                      <button
+                        type="button"
+                        className={`${linkClass} text-left`}
+                        aria-expanded={open === file.id}
+                        onClick={() => {
+                          setOpen(open === file.id ? null : file.id);
+                        }}
+                      >
+                        {file.path}
+                      </button>
+                    ) : (
+                      file.path
+                    )}
+                  </td>
+                  <td className="py-1 pr-4">{file.language ?? ""}</td>
+                  <td className="py-1 pr-4 text-right">{file.size_bytes.toLocaleString()}</td>
+                  <td className="py-1">{resultWords(file)}</td>
+                </tr>
+                {open === file.id && (
+                  <tr className="border-b border-border">
+                    <td colSpan={4} className="py-2 pl-4">
+                      <FileDetail analysisId={analysisId} fileId={file.id} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             ))}
           </tbody>
         </table>

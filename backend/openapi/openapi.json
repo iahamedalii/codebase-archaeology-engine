@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "GitHub Codebase Archaeology Engine API",
-    "version": "0.3.0",
-    "description": "Phase 5 contract: health, readiness, the shared error envelope, the caller's own account, analyses and their jobs, and usage. Bearer access token from Supabase Auth. Submitting an analysis (POST /analyses and /analyses/{id}/retry) answers 503 SUBMISSION_UNAVAILABLE unless the deployment turns it on (CAE_ANALYSIS_SUBMISSION_ENABLED); until Phase 6 only local development does. The repository in a submission is given as owner and name in Phase 5; Phase 6 replaces it with URL and picker input (AM-12). Browser access from another origin is governed by an exact-origin CORS allowlist (CAE_CORS_ALLOWED_ORIGINS, ADR-0011). CORS is not authentication. Hand-maintained; the endpoint set is checked against the Flask URL map by backend/tests/test_openapi_contract.py."
+    "version": "0.4.0",
+    "description": "Phase 7 contract: health, readiness, the shared error envelope, the caller's own account, analyses and their jobs, their files, symbols and imports, and usage. Bearer access token from Supabase Auth. Submitting an analysis (POST /analyses and /analyses/{id}/retry) answers 503 SUBMISSION_UNAVAILABLE unless the deployment turns it on (CAE_ANALYSIS_SUBMISSION_ENABLED); until a worker is hosted only local development does (D-060). Names, signatures, specifiers and excerpts in results are untrusted repository text. Browser access from another origin is governed by an exact-origin CORS allowlist (CAE_CORS_ALLOWED_ORIGINS, ADR-0011). CORS is not authentication. Hand-maintained; the endpoint set is checked against the Flask URL map by backend/tests/test_openapi_contract.py."
   },
   "servers": [
     {
@@ -846,6 +846,359 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FilePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE, SERVICE_NOT_CONFIGURED or AUTH_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analyses/{analysis_id}/symbols": {
+      "get": {
+        "operationId": "listAnalysisSymbols",
+        "summary": "Declarations found in the run.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "class",
+                "interface",
+                "struct",
+                "union",
+                "enum",
+                "record",
+                "annotation",
+                "type_alias",
+                "namespace",
+                "function",
+                "method",
+                "constructor"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page in path order, then source order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymbolPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE, SERVICE_NOT_CONFIGURED or AUTH_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analyses/{analysis_id}/symbols/{symbol_id}": {
+      "get": {
+        "operationId": "getAnalysisSymbol",
+        "summary": "One declaration and its stored excerpt.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "symbol_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The excerpt is capped, redacted and untrusted; null when none was kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SymbolDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE, SERVICE_NOT_CONFIGURED or AUTH_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analyses/{analysis_id}/imports": {
+      "get": {
+        "operationId": "listAnalysisImports",
+        "summary": "Import statements and what they name.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "resolution",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "internal",
+                "external",
+                "ambiguous",
+                "unresolved"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page in path order, then source order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPage"
                 }
               }
             }
@@ -1828,8 +2181,11 @@
           "analysis": {
             "type": "string",
             "enum": [
-              "not_available"
-            ]
+              "not_available",
+              "no_supported_files",
+              "completed"
+            ],
+            "description": "not_available: a version 1 run, made before the engine existed."
           },
           "files": {
             "type": "object",
@@ -1891,19 +2247,141 @@
           },
           "lfs_pointers": {
             "type": "integer"
+          },
+          "parsing": {
+            "type": "object",
+            "required": [
+              "files",
+              "parsed",
+              "partial",
+              "failed",
+              "skipped",
+              "by_language",
+              "memory_capped"
+            ],
+            "properties": {
+              "files": {
+                "type": "integer"
+              },
+              "parsed": {
+                "type": "integer"
+              },
+              "partial": {
+                "type": "integer"
+              },
+              "failed": {
+                "type": "integer"
+              },
+              "skipped": {
+                "type": "integer"
+              },
+              "by_language": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "memory_capped": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "Whether the parser process could limit its memory on the worker's system."
+              }
+            }
+          },
+          "symbols": {
+            "type": "object",
+            "required": [
+              "total",
+              "by_kind",
+              "truncated"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "by_kind": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            }
+          },
+          "imports": {
+            "type": "object",
+            "required": [
+              "total",
+              "by_resolution",
+              "truncated"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "by_resolution": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "truncated": {
+                "type": "boolean"
+              }
+            }
+          },
+          "snippets": {
+            "type": "object",
+            "required": [
+              "total",
+              "bytes",
+              "redacted",
+              "left_out_by_account_limit"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer"
+              },
+              "redacted": {
+                "type": "integer"
+              },
+              "left_out_by_account_limit": {
+                "type": "integer"
+              }
+            }
           }
         }
       },
       "InventoryFile": {
         "type": "object",
         "required": [
+          "id",
           "path",
           "kind",
           "size_bytes",
           "language",
-          "exclusion_reason"
+          "exclusion_reason",
+          "parse_status",
+          "parse_note",
+          "error_lines",
+          "symbol_count",
+          "import_count"
         ],
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "path": {
             "type": "string"
           },
@@ -1927,6 +2405,43 @@
           "exclusion_reason": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "parse_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "parsed",
+              "partial",
+              "failed",
+              "skipped",
+              null
+            ]
+          },
+          "parse_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_lines": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "symbol_count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "import_count": {
+            "type": [
+              "integer",
               "null"
             ]
           }
@@ -2017,6 +2532,316 @@
                 }
               }
             }
+          }
+        }
+      },
+      "Symbol": {
+        "type": "object",
+        "required": [
+          "id",
+          "file_id",
+          "path",
+          "parent_id",
+          "kind",
+          "name",
+          "qualified_name",
+          "signature",
+          "bases",
+          "annotations",
+          "start_line",
+          "end_line"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "file_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "class",
+              "interface",
+              "struct",
+              "union",
+              "enum",
+              "record",
+              "annotation",
+              "type_alias",
+              "namespace",
+              "function",
+              "method",
+              "constructor"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "qualified_name": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "bases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "start_line": {
+            "type": "integer"
+          },
+          "end_line": {
+            "type": "integer"
+          }
+        }
+      },
+      "SymbolDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "file_id",
+          "path",
+          "parent_id",
+          "kind",
+          "name",
+          "qualified_name",
+          "signature",
+          "bases",
+          "annotations",
+          "start_line",
+          "end_line",
+          "excerpt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "file_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "class",
+              "interface",
+              "struct",
+              "union",
+              "enum",
+              "record",
+              "annotation",
+              "type_alias",
+              "namespace",
+              "function",
+              "method",
+              "constructor"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "qualified_name": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "bases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "annotations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "start_line": {
+            "type": "integer"
+          },
+          "end_line": {
+            "type": "integer"
+          },
+          "excerpt": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "start_line",
+                  "end_line",
+                  "content",
+                  "redacted"
+                ],
+                "properties": {
+                  "start_line": {
+                    "type": "integer"
+                  },
+                  "end_line": {
+                    "type": "integer"
+                  },
+                  "content": {
+                    "type": "string"
+                  },
+                  "redacted": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SymbolPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Symbol"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Import": {
+        "type": "object",
+        "required": [
+          "id",
+          "file_id",
+          "path",
+          "line",
+          "kind",
+          "specifier",
+          "names",
+          "resolution",
+          "target_file_id",
+          "target_path"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "file_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "import",
+              "from",
+              "require",
+              "dynamic",
+              "reexport",
+              "static",
+              "include_quote",
+              "include_system"
+            ]
+          },
+          "specifier": {
+            "type": "string"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "internal",
+              "external",
+              "ambiguous",
+              "unresolved"
+            ]
+          },
+          "target_file_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "target_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ImportPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Import"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       }

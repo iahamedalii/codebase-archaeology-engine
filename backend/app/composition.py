@@ -6,20 +6,24 @@ module may import every layer; nothing below it may import this one.
 
 from datetime import timedelta
 
-from app.application.acquisition import AcquisitionHandler, AcquisitionLimits
+from app.analysis.snippets import SnippetLimits
+from app.application.acquisition import AcquisitionHandler, AcquisitionLimits, Engine
 from app.application.admission import Admission, AdmissionPolicy, RateLimiter
 from app.application.analyses import AnalysisService
 from app.application.connections import ConnectionService
 from app.application.deletion import DeletionService
 from app.application.job_lifecycle import JobPolicy
 from app.application.jobs import JobService
+from app.application.parsing import AnalysisLimits
 from app.application.quota import QuotaPolicy, QuotaService
+from app.application.results import ResultService
 from app.application.services import ApiServices
 from app.application.usage import UsageService
 from app.config import Settings
 from app.config.process_env import inherited_process_environment
 from app.integrations.git_client import GitClient
 from app.integrations.github_client import GitHubClient
+from app.integrations.parser_process import ParserProcess
 from app.integrations.workspace import WorkspaceCleaner
 from app.persistence.database import Database
 from app.version import ENGINE_VERSION
@@ -86,6 +90,32 @@ def build_connections(settings: Settings, database: Database) -> ConnectionServi
     )
 
 
+def build_engine(settings: Settings) -> Engine:
+    def parser() -> ParserProcess:
+        return ParserProcess(
+            memory_mb=settings.parse_memory_mb,
+            timeout_seconds=settings.parse_timeout_seconds,
+            # The same bare environment git gets: the parser never sees a secret.
+            environment=inherited_process_environment(),
+        )
+
+    return Engine(
+        parser,
+        AnalysisLimits(
+            max_symbols=settings.analysis_max_symbols,
+            max_imports=settings.analysis_max_imports,
+            max_parser_failures=settings.parse_max_failures,
+            snippets=SnippetLimits(
+                max_lines=settings.snippet_max_lines,
+                max_bytes=settings.snippet_max_bytes,
+                max_per_run=settings.snippet_max_per_run,
+                max_run_bytes=settings.snippet_max_run_mb * 1024 * 1024,
+            ),
+            max_user_snippet_bytes=settings.snippet_max_user_mb * 1024 * 1024,
+        ),
+    )
+
+
 def build_acquisition(settings: Settings, database: Database) -> AcquisitionHandler:
     git = GitClient(
         settings.git_executable,
@@ -104,6 +134,7 @@ def build_acquisition(settings: Settings, database: Database) -> AcquisitionHand
             max_file_bytes=settings.acquire_max_file_bytes,
             history_depth=settings.acquire_history_depth,
         ),
+        build_engine(settings),
     )
 
 
@@ -124,4 +155,5 @@ def build_api_services(
         usage=UsageService(database, quota),
         deletion=DeletionService(database),
         connections=build_connections(settings, database),
+        results=ResultService(database),
     )

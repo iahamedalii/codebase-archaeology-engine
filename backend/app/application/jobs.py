@@ -44,6 +44,7 @@ FAILURE_MESSAGES: dict[str, str] = {
     "GITHUB_UNAVAILABLE": "GitHub could not be reached. Nothing was charged.",
     "ACQUISITION_FAILED": "The repository could not be copied. Nothing was charged.",
     "GIT_NOT_AVAILABLE": "This server cannot copy repositories at the moment. Nothing was charged.",
+    "PARSER_NOT_AVAILABLE": "This server cannot analyse code at the moment. Nothing was charged.",
 }
 DEFAULT_FAILURE_MESSAGE = "The analysis could not be completed."
 
