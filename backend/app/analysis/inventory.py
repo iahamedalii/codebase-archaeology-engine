@@ -96,7 +96,9 @@ LANGUAGES: dict[str, str] = {
     "hh": "cpp",
     "hpp": "cpp",
     "hxx": "cpp",
-    "h": "cpp",
+    "h": "c",  # corrected to "cpp" from the text when it is parsed (``headers``)
+    "c": "c",
+    "sh": "shell",
 }
 
 

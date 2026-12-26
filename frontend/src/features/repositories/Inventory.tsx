@@ -5,7 +5,7 @@ import { listAnalysisFiles, type Coverage, type InventoryFile } from "../../lib/
 import { useApiToken } from "../auth/useApiToken";
 import { useAuth } from "../auth/useAuth";
 import { ErrorLine } from "../system/ErrorLine";
-import { FileDetail } from "./FileDetail";
+import { FileDetail, FileText } from "./FileDetail";
 import { buttonClass, linkClass } from "./shared";
 
 const REASONS: Record<string, string> = {
@@ -31,9 +31,12 @@ const PARSE_NOTES: Record<string, string> = {
 };
 
 /** What happened to a file: why it was left out, or what parsing found. */
+const isParsed = (file: InventoryFile): boolean =>
+  file.parse_status === "parsed" || file.parse_status === "partial";
+
 function resultWords(file: InventoryFile): string {
   if (file.exclusion_reason !== null) return reasonWords(file.exclusion_reason);
-  if (file.parse_status === null) return "";
+  if (file.parse_status === null) return file.has_excerpt ? "Text kept" : "";
   if (file.parse_status === "failed" || file.parse_status === "skipped") {
     const note = file.parse_note === null ? "" : (PARSE_NOTES[file.parse_note] ?? file.parse_note);
     return `Not parsed: ${note}`;
@@ -98,6 +101,14 @@ export function CoverageSummary({ coverage }: { coverage: Coverage }) {
         {history.truncated ? ` (limited to a depth of ${history.requested_depth})` : ""}.
       </p>
       <AnalysisTotals coverage={coverage} />
+      {coverage.documents && (
+        <p>
+          {coverage.documents.kept} of {coverage.documents.eligible} configuration and document
+          files kept as text, {coverage.documents.redacted} with something redacted.
+          {coverage.documents.kept < coverage.documents.eligible &&
+            " The rest are past the storage limits, or empty."}
+        </p>
+      )}
       {files.excluded > 0 && (
         <ul className="list-disc pl-5 text-ink-secondary">
           {Object.entries(files.excluded_by_reason).map(([reason, count]) => (
@@ -168,7 +179,7 @@ export function FileList({ analysisId }: { analysisId: string }) {
               <Fragment key={file.path}>
                 <tr className="border-b border-border">
                   <td className="break-all py-1 pr-4 font-mono">
-                    {file.parse_status === "parsed" || file.parse_status === "partial" ? (
+                    {isParsed(file) || file.has_excerpt ? (
                       <button
                         type="button"
                         className={`${linkClass} text-left`}
@@ -190,7 +201,11 @@ export function FileList({ analysisId }: { analysisId: string }) {
                 {open === file.id && (
                   <tr className="border-b border-border">
                     <td colSpan={4} className="py-2 pl-4">
-                      <FileDetail analysisId={analysisId} fileId={file.id} />
+                      {isParsed(file) ? (
+                        <FileDetail analysisId={analysisId} fileId={file.id} />
+                      ) : (
+                        <FileText analysisId={analysisId} fileId={file.id} />
+                      )}
                     </td>
                   </tr>
                 )}

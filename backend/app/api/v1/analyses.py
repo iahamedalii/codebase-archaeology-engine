@@ -221,6 +221,14 @@ def get_symbol(analysis_id: UUID, symbol_id: UUID) -> Response:
     return jsonify({**_plain(detail.symbol), "excerpt": excerpt})
 
 
+@bp.get("/analyses/<uuid:analysis_id>/files/<uuid:file_id>/excerpt")
+@require_account
+def get_file_excerpt(analysis_id: UUID, file_id: UUID) -> Response:
+    """The stored text of a configuration, build or documentation file: untrusted."""
+    excerpt = require_services().results.get_file_excerpt(current_account(), analysis_id, file_id)
+    return jsonify(asdict(excerpt))
+
+
 @bp.get("/analyses/<uuid:analysis_id>/imports")
 @require_account
 def list_imports(analysis_id: UUID) -> Response:

@@ -112,6 +112,8 @@ def build_engine(settings: Settings) -> Engine:
                 max_run_bytes=settings.snippet_max_run_mb * 1024 * 1024,
             ),
             max_user_snippet_bytes=settings.snippet_max_user_mb * 1024 * 1024,
+            document_max_bytes=settings.document_max_bytes,
+            document_max_run_bytes=settings.document_max_run_mb * 1024 * 1024,
         ),
     )
 

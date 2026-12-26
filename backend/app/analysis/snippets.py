@@ -76,11 +76,13 @@ class SnippetCollector:
         self._top = _Bucket(limits)
         self._nested = _Bucket(limits)
 
-    def add_file(self, path: str, source: bytes, symbols: Sequence[ir.Symbol]) -> None:
+    def add_file(
+        self, path: str, source: bytes, symbols: Sequence[ir.Symbol], *, loose: bool = False
+    ) -> None:
         if not symbols or (self._top.full and self._nested.full):
             return
         # The whole file is redacted first, so a secret that starts above an excerpt is caught.
-        text = redact(source.decode("utf-8", "replace").replace("\x00", ""))
+        text = redact(source.decode("utf-8", "replace").replace("\x00", ""), loose=loose)
         lines = [line.removesuffix("\r") for line in text.split("\n")]
         for index, symbol in enumerate(symbols):
             bucket = self._top if symbol.parent is None else self._nested

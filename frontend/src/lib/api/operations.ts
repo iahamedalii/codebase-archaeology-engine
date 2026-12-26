@@ -4,6 +4,7 @@ import type {
   Analysis,
   AnalysisStatus,
   Coverage,
+  FileExcerpt,
   FilePage,
   GitHubConnection,
   GitHubRepository,
@@ -44,6 +45,7 @@ export const API_OPERATIONS = {
   listAnalysisSymbols: "/analyses/{analysis_id}/symbols",
   getAnalysisSymbol: "/analyses/{analysis_id}/symbols/{symbol_id}",
   listAnalysisImports: "/analyses/{analysis_id}/imports",
+  getAnalysisFileExcerpt: "/analyses/{analysis_id}/files/{file_id}/excerpt",
   getGitHubConnection: "/github/connection",
   disconnectGitHub: "/github/connection",
   beginGitHubConnect: "/github/connect",
@@ -220,6 +222,20 @@ function isCounts(value: unknown): value is Record<string, number> {
 
 const isNumber = (value: unknown): value is number => typeof value === "number";
 
+function parseDocumentCounts(data: unknown): Pick<Coverage, "documents"> {
+  if (data === undefined) return {};
+  if (
+    !isRecord(data) ||
+    !isNumber(data["eligible"]) ||
+    !isNumber(data["kept"]) ||
+    !isNumber(data["redacted"])
+  ) {
+    throw invalid();
+  }
+  const { eligible, kept, redacted } = data;
+  return { documents: { eligible, kept, redacted } };
+}
+
 /** The parsing, symbol, import and excerpt totals: all there, or (nothing to parse) none. */
 function parseAnalysisCounts(
   data: Record<string, unknown>,
@@ -287,6 +303,7 @@ function parseCoverage(data: unknown): Coverage | null {
     throw invalid();
   }
   return {
+    ...parseDocumentCounts(data["documents"]),
     ...parseAnalysisCounts(data),
     analysis: data["analysis"],
     files: {
@@ -545,7 +562,8 @@ function parseFile(data: unknown): InventoryFile {
     !isTextOrNull(data["parse_note"]) ||
     !isNumberOrNull(data["error_lines"]) ||
     !isNumberOrNull(data["symbol_count"]) ||
-    !isNumberOrNull(data["import_count"])
+    !isNumberOrNull(data["import_count"]) ||
+    typeof data["has_excerpt"] !== "boolean"
   ) {
     throw invalid();
   }
@@ -561,6 +579,7 @@ function parseFile(data: unknown): InventoryFile {
     error_lines: data["error_lines"],
     symbol_count: data["symbol_count"],
     import_count: data["import_count"],
+    has_excerpt: data["has_excerpt"],
   };
 }
 
@@ -598,28 +617,41 @@ function parseSymbol(data: unknown): SymbolEntry {
   };
 }
 
-function parseSymbolDetail(data: unknown): SymbolDetail {
-  const symbol = parseSymbol(data);
-  const excerpt = (data as Record<string, unknown>)["excerpt"];
-  if (excerpt === null) return { ...symbol, excerpt: null };
+function parseExcerpt(data: unknown): FileExcerpt {
   if (
-    !isRecord(excerpt) ||
-    typeof excerpt["start_line"] !== "number" ||
-    typeof excerpt["end_line"] !== "number" ||
-    typeof excerpt["content"] !== "string" ||
-    typeof excerpt["redacted"] !== "boolean"
+    !isRecord(data) ||
+    typeof data["start_line"] !== "number" ||
+    typeof data["end_line"] !== "number" ||
+    typeof data["content"] !== "string" ||
+    typeof data["redacted"] !== "boolean"
   ) {
     throw invalid();
   }
   return {
-    ...symbol,
-    excerpt: {
-      start_line: excerpt["start_line"],
-      end_line: excerpt["end_line"],
-      content: excerpt["content"],
-      redacted: excerpt["redacted"],
-    },
+    start_line: data["start_line"],
+    end_line: data["end_line"],
+    content: data["content"],
+    redacted: data["redacted"],
   };
+}
+
+export async function getAnalysisFileExcerpt(
+  accessToken: string,
+  analysisId: string,
+  fileId: string,
+  options?: RequestOptions,
+): Promise<FileExcerpt> {
+  const route = path(API_OPERATIONS.getAnalysisFileExcerpt, {
+    analysis_id: analysisId,
+    file_id: fileId,
+  });
+  return parseExcerpt(await apiRequest(route, { ...options, accessToken }));
+}
+
+function parseSymbolDetail(data: unknown): SymbolDetail {
+  const symbol = parseSymbol(data);
+  const excerpt = (data as Record<string, unknown>)["excerpt"];
+  return { ...symbol, excerpt: excerpt === null ? null : parseExcerpt(excerpt) };
 }
 
 function parseImport(data: unknown): ImportEntry {

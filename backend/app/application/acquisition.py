@@ -8,7 +8,7 @@ symbols, imports and capped, redacted excerpts of definitions.
 import logging
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -23,11 +23,14 @@ from app.application.job_runner import JobContext
 from app.application.parsing import (
     AnalysisLimits,
     AnalysisRows,
+    Parsed,
     Parser,
     ParserUnavailableError,
     assemble,
+    collect_documents,
     parse_files,
     parseable,
+    wanted_documents,
 )
 from app.persistence import analyses
 from app.persistence.database import Database
@@ -140,6 +143,11 @@ class AcquisitionHandler:
         records, unsafe_paths = self._inventory(context, directory, commit)
 
         analysis = self._analyse(context, directory, records)
+        if analysis is not None:
+            # A ``.h`` file's language is settled from its text while it is parsed.
+            records = [
+                replace(r, language=analysis.languages.get(r.path, r.language)) for r in records
+            ]
 
         context.enter_stage("persistence")
         summary = inventory.coverage(
@@ -151,7 +159,9 @@ class AcquisitionHandler:
             history_depth=self._limits.history_depth,
         )
         if analysis is not None:
-            summary.update(analysis.coverage, analysis="completed")
+            summary.update(analysis.coverage)
+            if analysis.languages:
+                summary["analysis"] = "completed"
         context.record_inventory(
             [
                 {
@@ -182,30 +192,41 @@ class AcquisitionHandler:
     def _analyse(
         self, context: JobContext, directory: Path, records: Sequence[inventory.FileRecord]
     ) -> AnalysisRows | None:
-        wanted = parseable(records)
-        if not wanted:
-            return None  # nothing to parse: the parsing stage is never entered
+        wanted, shown = parseable(records), wanted_documents(records)
+        if not wanted and not shown:
+            return None
+        limits = self._engine.limits
 
-        def read(object_ids: Sequence[str]) -> Iterator[tuple[str, bytes]]:
-            return self._git.heads(
-                directory,
-                object_ids,
-                limit=self._limits.max_file_bytes,
-                checkpoint=context.poll,
+        def reader(limit: int) -> Callable[[Sequence[str]], Iterator[tuple[str, bytes]]]:
+            return lambda object_ids: self._git.heads(
+                directory, object_ids, limit=limit, checkpoint=context.poll
             )
 
-        # From here the run is charged if the repository makes it fail (ADR-0014).
-        context.enter_stage("parsing")
-        limits = self._engine.limits
-        try:
-            with self._engine.parser() as parser:
-                parsed = parse_files(wanted, read, parser, limits, context.poll)
-                memory_capped = parser.memory_limited
-        except ParserUnavailableError as error:
-            raise PermanentJobError("PARSER_NOT_AVAILABLE", user_caused=False) from error
+        parsed, memory_capped = Parsed(), None
+        if wanted:  # with nothing to parse, the parsing stage is never entered
+            # From here the run is charged if the repository makes it fail (ADR-0014).
+            context.enter_stage("parsing")
+            read = reader(self._limits.max_file_bytes)
+            try:
+                with self._engine.parser() as parser:
+                    parsed = parse_files(wanted, read, parser, limits, context.poll)
+                    memory_capped = parser.memory_limited
+            except ParserUnavailableError as error:
+                raise PermanentJobError("PARSER_NOT_AVAILABLE", user_caused=False) from error
         context.enter_stage("analysis")
         rows = assemble(context.run_id, records, parsed, limits, context.poll)
-        rows.coverage["parsing"]["memory_capped"] = memory_capped
+        if wanted:
+            rows.coverage["parsing"]["memory_capped"] = memory_capped
+        else:
+            rows.coverage.clear()  # no parsing happened, so it has no totals to report
+        rows.snippets += collect_documents(
+            context.run_id,
+            shown,
+            reader(2 * limits.document_max_bytes),
+            limits,
+            context.poll,
+        )
+        rows.eligible_documents = len(shown)
         return rows
 
     def _inventory(

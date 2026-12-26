@@ -86,3 +86,14 @@ Implemented by ADR-0007: no component or icon library; Tailwind defaults cleared
 - **Original text affected:** Doc 06 s10 and s11 (persisting results is Phase 8); ADR-0003 (limits left open).
 - **Effective rule:** Phase 7 stores symbols, imports and excerpts in PostgreSQL and serves them with small read endpoints and a file view. Phase 8 keeps the graph projection and its API. Excerpt and row limits are those of ADR-0018.
 - **Downstream:** migration `0005`; OpenAPI 0.4.0; Phase 8 starts from stored rows.
+
+### AM-15 - Configuration, build and document files may be stored as text
+- **Decision / ADR:** D-061 / ADR-0003 (exception). **Type:** Changes (data retention).
+- **Original text affected:** ADR-0003 clause 1 (no whole files); D-011.
+- **Effective rule:** as in the ADR-0003 exception: 8 KB per file, 1 MB per run, redacted; small files are kept whole. Source code is unchanged.
+- **Downstream:** file excerpt endpoint; Phase 12 retrieval may use these excerpts.
+
+### AM-16 - C and Shell join the analysed languages
+- **Decision / ADR:** D-061 / ADR-0018 addendum. **Type:** Extends scope.
+- **Original text affected:** Doc 01 s6, Doc 09 s4 (five initial languages).
+- **Effective rule:** Python, JavaScript, TypeScript, Java, C++, **C and Shell (`.sh`)**, with the support levels in `LANGUAGE_SUPPORT.md`.

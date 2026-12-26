@@ -63,6 +63,7 @@ const file = (over: Record<string, unknown>) => ({
   error_lines: null,
   symbol_count: null,
   import_count: null,
+  has_excerpt: false,
   ...over,
 });
 
@@ -164,6 +165,42 @@ describe("analysis results", () => {
 
     // Repository text is shown as text, never as markup.
     expect(await screen.findByText(/return <b>1<\/b>/)).toBeInTheDocument();
+  });
+});
+
+describe("kept documents", () => {
+  it("opens a configuration file as plain text", async () => {
+    stubApi({
+      [`/analyses/${ID}`]: () =>
+        jsonResponse({
+          ...analysis,
+          coverage: {
+            ...analysis.coverage,
+            analysis: "no_supported_files",
+            documents: { eligible: 2, kept: 1, redacted: 1 },
+          },
+        }),
+      "/files?limit=100": () =>
+        jsonResponse({
+          items: [file({ path: "deploy/config.yaml", has_excerpt: true })],
+          next_cursor: null,
+        }),
+      [`/files/${ID}/excerpt`]: () =>
+        jsonResponse({
+          start_line: 1,
+          end_line: 2,
+          content: "password: [redacted]\n<script>x()</script>",
+          redacted: true,
+        }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/analyses/${ID}`, signedIn());
+
+    expect(await screen.findByText(/1 of 2 configuration and document files/)).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "deploy/config.yaml" }));
+
+    expect(await screen.findByText(/<script>x\(\)<\/script>/)).toBeInTheDocument();
+    expect(screen.getByText(/Lines 1 to 2, secrets redacted/)).toBeInTheDocument();
   });
 });
 

@@ -161,6 +161,14 @@ class Settings(BaseSettings):
     snippet_max_per_run: int = Field(default=2_000, ge=0, le=20_000)
     snippet_max_run_mb: int = Field(default=2, ge=0, le=50)
     snippet_max_user_mb: int = Field(default=20, ge=0, le=500)
+    # Excerpts of configuration, build and documentation files (AM-15): per file and per run. They
+    # count towards the account limit above.
+    document_max_bytes: int = Field(default=8_192, ge=256, le=8_192)
+    document_max_run_mb: int = Field(default=1, ge=0, le=20)
+
+    # How long an idle worker waits on Redis before looking again. Unset: RQ's default (minutes),
+    # except on Windows, where a Ctrl+C is only noticed between waits and this is 5 (KI-36).
+    worker_idle_wait_seconds: int | None = Field(default=None, ge=1, le=300)
 
     # ADR-0005 clause 16: after this many failures caused by the repository or the request, the
     # same repository is refused for a while.

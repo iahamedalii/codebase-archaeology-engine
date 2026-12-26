@@ -99,6 +99,8 @@ export interface Coverage {
   lfs_pointers: number;
   /** "completed", "no_supported_files", or "not_available" for a run made before parsing. */
   analysis: string;
+  /** Configuration, build and documentation files shown as text; absent when there are none. */
+  documents?: { eligible: number; kept: number; redacted: number };
   /** The next four are present only when the analysis completed. */
   parsing?: {
     parsed: number;
@@ -126,6 +128,16 @@ export interface InventoryFile {
   error_lines: number | null;
   symbol_count: number | null;
   import_count: number | null;
+  /** A configuration, build or documentation file whose text was kept. */
+  has_excerpt: boolean;
+}
+
+/** Stored text from a repository: capped, redacted and untrusted. */
+export interface FileExcerpt {
+  start_line: number;
+  end_line: number;
+  content: string;
+  redacted: boolean;
 }
 
 /** Names, signatures and specifiers are text from the repository: untrusted. */

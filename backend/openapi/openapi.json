@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "GitHub Codebase Archaeology Engine API",
-    "version": "0.4.0",
-    "description": "Phase 7 contract: health, readiness, the shared error envelope, the caller's own account, analyses and their jobs, their files, symbols and imports, and usage. Bearer access token from Supabase Auth. Submitting an analysis (POST /analyses and /analyses/{id}/retry) answers 503 SUBMISSION_UNAVAILABLE unless the deployment turns it on (CAE_ANALYSIS_SUBMISSION_ENABLED); until a worker is hosted only local development does (D-060). Names, signatures, specifiers and excerpts in results are untrusted repository text. Browser access from another origin is governed by an exact-origin CORS allowlist (CAE_CORS_ALLOWED_ORIGINS, ADR-0011). CORS is not authentication. Hand-maintained; the endpoint set is checked against the Flask URL map by backend/tests/test_openapi_contract.py."
+    "version": "0.5.0",
+    "description": "Phase 7.5 contract: health, readiness, the shared error envelope, the caller's own account, analyses and their jobs, their files, symbols, imports and document excerpts, and usage. Bearer access token from Supabase Auth. Submitting an analysis (POST /analyses and /analyses/{id}/retry) answers 503 SUBMISSION_UNAVAILABLE unless the deployment turns it on (CAE_ANALYSIS_SUBMISSION_ENABLED); until a worker is hosted only local development does (D-060). Names, signatures, specifiers and excerpts in results are untrusted repository text. Browser access from another origin is governed by an exact-origin CORS allowlist (CAE_CORS_ALLOWED_ORIGINS, ADR-0011). CORS is not authentication. Hand-maintained; the endpoint set is checked against the Flask URL map by backend/tests/test_openapi_contract.py."
   },
   "servers": [
     {
@@ -846,6 +846,99 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FilePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE, SERVICE_NOT_CONFIGURED or AUTH_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analyses/{analysis_id}/files/{file_id}/excerpt": {
+      "get": {
+        "operationId": "getAnalysisFileExcerpt",
+        "summary": "The stored text of a configuration, build or documentation file.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Capped at 8 KB, redacted and untrusted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileExcerpt"
                 }
               }
             }
@@ -2359,6 +2452,26 @@
                 "type": "integer"
               }
             }
+          },
+          "documents": {
+            "type": "object",
+            "description": "Absent when the commit holds nothing to read.",
+            "required": [
+              "eligible",
+              "kept",
+              "redacted"
+            ],
+            "properties": {
+              "eligible": {
+                "type": "integer"
+              },
+              "kept": {
+                "type": "integer"
+              },
+              "redacted": {
+                "type": "integer"
+              }
+            }
           }
         }
       },
@@ -2375,7 +2488,8 @@
           "parse_note",
           "error_lines",
           "symbol_count",
-          "import_count"
+          "import_count",
+          "has_excerpt"
         ],
         "properties": {
           "id": {
@@ -2444,6 +2558,10 @@
               "integer",
               "null"
             ]
+          },
+          "has_excerpt": {
+            "type": "boolean",
+            "description": "A configuration, build or documentation file whose text was kept: GET .../files/{file_id}/excerpt."
           }
         }
       },
@@ -2584,7 +2702,8 @@
               "namespace",
               "function",
               "method",
-              "constructor"
+              "constructor",
+              "macro"
             ]
           },
           "name": {
@@ -2666,7 +2785,8 @@
               "namespace",
               "function",
               "method",
-              "constructor"
+              "constructor",
+              "macro"
             ]
           },
           "name": {
@@ -2788,7 +2908,8 @@
               "reexport",
               "static",
               "include_quote",
-              "include_system"
+              "include_system",
+              "source"
             ]
           },
           "specifier": {
@@ -2842,6 +2963,29 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "FileExcerpt": {
+        "type": "object",
+        "required": [
+          "start_line",
+          "end_line",
+          "content",
+          "redacted"
+        ],
+        "properties": {
+          "start_line": {
+            "type": "integer"
+          },
+          "end_line": {
+            "type": "integer"
+          },
+          "content": {
+            "type": "string"
+          },
+          "redacted": {
+            "type": "boolean"
           }
         }
       }

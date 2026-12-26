@@ -83,3 +83,15 @@ def test_a_parser_that_cannot_start_is_the_platforms_fault(
 
     with pytest.raises(ParserUnavailableError):
         parser.parse("python", b"", _nothing)
+
+
+@pytest.mark.parametrize("grammar", ["c", "c_header", "bash"])
+def test_hostile_input_to_the_newer_grammars_is_contained(
+    parser: ParserProcess, grammar: str
+) -> None:
+    try:
+        parser.parse(grammar, b"(" * (1024 * 1024), _nothing)
+    except ParserFailureError as failure:
+        assert failure.note in ("resource_limit", "timeout")
+
+    assert parser.parse("python", b"x = 1\n", _nothing).status == "parsed"

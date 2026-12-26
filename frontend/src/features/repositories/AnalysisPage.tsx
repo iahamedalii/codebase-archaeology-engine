@@ -26,7 +26,7 @@ const ANALYSIS_WORDS: Record<string, string> = {
   completed:
     "Declarations and imports as written in the code. Nothing was run, so anything decided while a program runs is not here. Choose a file to see them.",
   no_supported_files:
-    "No file here is in a language that can be parsed (Python, JavaScript, TypeScript, Java, C++).",
+    "No file here is in a language that can be parsed (Python, JavaScript, TypeScript, Java, C, C++, Shell). Kept configuration and documents can still be opened.",
   not_available: "Listed, not parsed: this run was made before code analysis existed.",
 };
 

@@ -40,3 +40,6 @@ Per phase gates: Phase 7 (selection and caps), Phase 8 (persistence and deletion
 
 ## Affected artifacts
 Doc 03 section 15.7 and Doc 04 sections 3.3 and 7 (refined, see AM-01); traceability rows FR-04, FR-11, FR-13; capability rows AI-04, SR-01.
+
+## Exception for configuration, build and documentation files (AM-15, approved 2026-12-25, D-061)
+Clause 1 still holds for source code: capped excerpts of declarations only. For `.json`, `.toml`, `.yaml`, `.yml`, `.md`, `.rst`, `.txt`, `Makefile`, `GNUmakefile` and `Dockerfile` variants, one plain-text excerpt per file is stored: from the top, redacted, at most 8 KB, at most 1 MB per run, within the 20 MB account limit. A file smaller than the cap is therefore stored whole. Secret-named files and lockfiles are never read; images and binaries stay names only. Redaction gained rules for unquoted values in these files and in shell scripts, and for C macros and bearer tokens everywhere. It remains best effort.

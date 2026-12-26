@@ -56,6 +56,7 @@ Client/server boundary: pages never call `fetch` or build URLs; they use TanStac
 | `backend/app/analysis/ir.py` | The shared representation and its checked wire form |
 | `backend/app/analysis/engine.py`, `languages/` | Grammars and one extractor per language family. Loaded only by the parser process |
 | `backend/app/analysis/resolution.py`, `redaction.py`, `snippets.py` | Pure rules: import targets, secret redaction, excerpt selection |
+| `backend/app/analysis/headers.py`, `documents.py` | Is a `.h` file C or C++; text excerpts of configuration and documents (Phase 7.5) |
 | `backend/app/application/parsing.py` | Parse the listed files, then assemble rows; the parser interface |
 | `backend/app/application/results.py`, `persistence/results.py` | Read and write symbols, imports and excerpts |
 | `backend/app/integrations/parser_child.py`, `parser_process.py` | The memory- and time-limited parser process (ADR-0018) |

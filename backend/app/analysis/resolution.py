@@ -72,8 +72,10 @@ class Resolver:
             return self._script(path, item.specifier)
         if language == "java":
             return self._java(item)
-        if language == "cpp":
+        if language in ("c", "cpp"):
             return self._include(path, item)
+        if language == "shell":
+            return self._source(path, item.specifier)
         return _UNRESOLVED
 
     # --- Python ------------------------------------------------------------------------------
@@ -240,4 +242,17 @@ class Resolver:
         first, separator, _ = target.partition("/")
         if separator and first not in (".", "..") and first not in self._directories:
             return _EXTERNAL  # "absl/types/any.h" in a repository with no absl directory
+        return _UNRESOLVED
+
+    # --- Shell -----------------------------------------------------------------------------------
+
+    def _source(self, path: str, target: str) -> Resolution:
+        if target.startswith(("/", "~")):
+            return _EXTERNAL  # a file of the machine the script runs on
+        if any(character in target for character in "$`*?("):
+            return _UNRESOLVED  # built while the script runs
+        for base in (posixpath.dirname(path), ""):  # beside the script, else from the top
+            candidate = posixpath.normpath(posixpath.join(base, target))
+            if candidate in self._paths:
+                return Resolution(INTERNAL, candidate)
         return _UNRESOLVED

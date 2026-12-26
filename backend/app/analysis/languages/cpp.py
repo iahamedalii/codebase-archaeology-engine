@@ -1,4 +1,8 @@
-"""C++: namespaces, types, functions, member declarations and includes. Syntax only.
+"""C++ and C: namespaces, types, functions, member declarations and includes. Syntax only.
+
+One extractor for both grammars, which share these node types. C adds function-like macros and
+typedefs of pointers and function pointers; a C header also lists its function prototypes, which
+are its interface.
 
 The preprocessor is not run, so macros are not expanded: code that leans on them is often read
 only partly, and the file says so (``partial``).
@@ -96,7 +100,34 @@ def _bases(extraction: Extraction, node: Node) -> list[str]:
     ]
 
 
-def visitor(extraction: Extraction):  # type: ignore[no-untyped-def]
+_TOP_LEVEL = frozenset(
+    {
+        "translation_unit",
+        "preproc_ifdef",
+        "preproc_if",
+        "preproc_else",
+        "preproc_elif",
+        "linkage_specification",
+        "declaration_list",
+    }
+)
+
+
+def _typedef_name(extraction: Extraction, declarator: Node) -> str:
+    """The new name inside ``*name``, ``name[4]`` or ``(*name)(int)``."""
+    pending = [declarator]
+    for node in pending:  # grows while read: breadth first, over the declarator only
+        if node.type in ("type_identifier", "primitive_type"):
+            return extraction.text(node)
+        if len(pending) > 50:
+            break
+        pending.extend(c for c in node.named_children if c.type != "parameter_list")
+    return ""
+
+
+def visitor(  # type: ignore[no-untyped-def]
+    extraction: Extraction, *, c: bool = False, prototypes: bool = False
+):
     def named(kind: str, name: str, parent: int | None, node: Node) -> int | None:
         return extraction.add_symbol(
             kind,
@@ -125,17 +156,36 @@ def visitor(extraction: Extraction):  # type: ignore[no-untyped-def]
             # every function twice, once from the header.
             holder = node.parent
             if (
-                extraction.kind_of(parent) in _CLASS_KINDS
+                not c  # a C struct has no member functions: ``BIT(flag);`` is a macro
+                and extraction.kind_of(parent) in _CLASS_KINDS
                 and holder is not None
                 and holder.type in ("field_declaration_list", "template_declaration")
+            ) or (
+                prototypes
+                and kind == "declaration"
+                and parent is None
+                and holder is not None
+                and holder.type in _TOP_LEVEL
             ):
                 _function(extraction, node, parent)
+        elif kind == "preproc_function_def" and c:
+            extraction.add_symbol(
+                "macro",
+                field_text(extraction, node, "name"),
+                parent,
+                start=node,
+                end=node,
+                signature=extraction.signature(node, node.child_by_field_name("value")),
+            )
+        elif kind == "type_definition" and c:
+            for declarator in node.children_by_field_name("declarator"):
+                named("type_alias", _typedef_name(extraction, declarator), parent, node)
         elif kind == "alias_declaration":
             named("type_alias", field_text(extraction, node, "name"), parent, node)
         elif kind == "type_definition":
-            declarator = node.child_by_field_name("declarator")
-            if declarator is not None and declarator.type == "type_identifier":
-                named("type_alias", extraction.text(declarator), parent, node)
+            alias = node.child_by_field_name("declarator")
+            if alias is not None and alias.type == "type_identifier":
+                named("type_alias", extraction.text(alias), parent, node)
         elif kind == "preproc_include":
             path = node.child_by_field_name("path")
             if path is not None and path.type in ("string_literal", "system_lib_string"):
@@ -145,3 +195,11 @@ def visitor(extraction: Extraction):  # type: ignore[no-untyped-def]
         return parent
 
     return visit
+
+
+def c_visitor(extraction: Extraction):  # type: ignore[no-untyped-def]
+    return visitor(extraction, c=True)
+
+
+def c_header_visitor(extraction: Extraction):  # type: ignore[no-untyped-def]
+    return visitor(extraction, c=True, prototypes=True)

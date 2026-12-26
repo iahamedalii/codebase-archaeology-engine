@@ -166,10 +166,13 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 **Decisions:** P-010, P-011, P-013 (SI-05, SI-08, SI-12). **Needs from the user:** GitHub App creation (guided).
 
 ## Phase 7 - Analysis engine foundations
-**Status: IMPLEMENTED 2026-12-25, awaiting your verification** (D-059, D-060). Report: `phase-reports/PHASE_7_REPORT.md`; verification: `../setup/PHASE_7_VERIFICATION.md`.
+**Status: verified locally by you on 2026-12-25 (TE-055), approval held for Phase 7.5** (D-059, D-060). Report: `phase-reports/PHASE_7_REPORT.md`; verification: `../setup/PHASE_7_VERIFICATION.md`.
 **Scope:** parser verification (Tree-sitter candidate), adapters for the five languages, shared IR, file/module/symbol/import extraction, parse-error and coverage handling, fixtures.
 **Gate:** fixtures for symbols/imports/errors/unsupported syntax/coverage pass; support levels documented honestly.
 **Approved decisions to honor:** ADR-0003 snippet selection rules and secret redaction are defined here; they cannot be added later without re-analysis.
+
+## Phase 7.5 - C, Shell, document excerpts (D-061)
+**Status: IMPLEMENTED 2026-12-25, awaiting your verification.** Report: `phase-reports/PHASE_7_5_REPORT.md`; verification: `../setup/PHASE_7_5_VERIFICATION.md`. Phases 7 and 7.5 are approved and deployed together.
 
 ## Phase 8 - Persisted analysis and graph projection
 **Scope:** persist results in PostgreSQL; Neo4j constraints and analysis-scoped projection; projection state, idempotent writes, validation, repair, deletion; bounded graph API.

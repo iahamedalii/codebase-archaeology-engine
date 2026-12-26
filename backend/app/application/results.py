@@ -114,6 +114,15 @@ class ResultService:
             )
             return SymbolDetail(_symbol(*found), excerpt)
 
+    def get_file_excerpt(self, account: Account, run_id: UUID, file_id: UUID) -> Excerpt:
+        """The stored text of a configuration, build or documentation file."""
+        with store_errors(), self._database.transaction() as session:
+            _check_owner(session, account, run_id)
+            stored = results.excerpt_of_file(session, run_id, file_id)
+            if stored is None:
+                raise ResourceNotFoundError
+            return Excerpt(stored.start_line, stored.end_line, stored.content, stored.redacted)
+
     def list_imports(
         self,
         account: Account,

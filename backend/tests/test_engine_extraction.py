@@ -271,3 +271,85 @@ def test_the_stored_vocabulary_matches_the_engine() -> None:
     assert models.SYMBOL_KINDS == ir.SYMBOL_KINDS
     assert models.IMPORT_KINDS == ir.IMPORT_KINDS
     assert models.PARSE_STATUSES == ir.PARSE_STATUSES
+
+
+C_SOURCE = b"""#include <stdio.h>
+#include "list.h"
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#define LIMIT 10
+typedef struct node { int value; void (*release)(void *); } node_t;
+typedef int (*compare_fn)(const void *, const void *);
+typedef char *text_t;
+enum colour { RED };
+int declared_only(int);
+static int *make(int n) { return 0; }
+"""
+
+C_HEADER = b"""#ifndef LIST_H
+#define LIST_H
+int push(int value);
+void (*on_signal(int which, void (*handler)(int)))(int);
+extern int count;
+void (*callback)(int);
+#define SQUARE(x) ((x) * (x))
+struct list { int length; BIT(sorted); };
+#endif
+"""
+
+SHELL = b"""#!/bin/sh
+. ./env.sh
+source "$HERE/more.sh"
+build() {
+    helper() { :; }
+}
+function clean {
+    rm -rf out
+}
+"""
+
+
+def test_c_source() -> None:
+    result = engine.parse("c", C_SOURCE)
+
+    assert result.status == ir.PARSE_PARSED
+    assert sorted(_symbols(result)) == sorted(
+        [
+            ("macro", "MAX"),
+            ("type_alias", "node_t"),
+            ("struct", "node"),
+            ("type_alias", "compare_fn"),
+            ("type_alias", "text_t"),
+            ("enum", "colour"),
+            ("function", "make"),  # the prototype above it is not a second declaration
+        ]
+    )
+    assert _imports(result) == [("include_system", "stdio.h", ()), ("include_quote", "list.h", ())]
+    macro = next(s for s in result.symbols if s.kind == "macro")
+    assert (macro.start_line, macro.end_line, macro.signature) == (3, 3, "#define MAX(a, b)")
+
+
+def test_a_c_header_lists_its_prototypes() -> None:
+    result = engine.parse("c_header", C_HEADER)
+
+    assert sorted(_symbols(result)) == sorted(
+        [
+            ("function", "push"),
+            ("function", "on_signal"),  # returns a function pointer
+            ("macro", "SQUARE"),
+            ("struct", "list"),
+        ]
+    )
+
+
+def test_shell() -> None:
+    result = engine.parse("bash", SHELL)
+
+    assert _symbols(result) == [
+        ("function", "build"),
+        ("function", "build.helper"),
+        ("function", "clean"),
+    ]
+    assert _imports(result) == [
+        ("source", "./env.sh", ()),
+        ("source", "$HERE/more.sh", ()),
+    ]

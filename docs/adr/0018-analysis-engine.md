@@ -42,3 +42,9 @@ C++ support is partial (no preprocessor). Calls and references are not extracted
 
 ## Affected artifacts
 Migration `0005`, role SQL, OpenAPI 0.4.0, engine version 0.7.0, frontend run page, `LANGUAGE_SUPPORT.md`, AM-14.
+
+## Addendum, Phase 7.5 (2026-12-25, D-061, AM-16)
+- **C and Shell** are parsed with `tree-sitter-c` 0.24.2 and `tree-sitter-bash` 0.25.1 (MIT) in the same limited child. Migration `0006` allows the `macro` symbol kind and the `source` import kind.
+- **`.h` files.** C++ if the text outside comments and literals has C++ constructs (`analysis/headers.py`, linear patterns); otherwise C. A C header the C grammar cannot fully read is also tried with the C++ grammar, and the result with fewer unreadable lines is kept. In a measurement on redis, curl, numpy and fmt this gave the lowest or tied share of unreadable lines.
+- **C symbols:** functions, structs, unions, enums, typedefs, function-like macros; prototypes in C headers. C structs have no methods.
+- Engine version 0.7.5; OpenAPI 0.5.0 (file excerpt endpoint, `has_excerpt`).

@@ -131,3 +131,16 @@ def test_accepted_repository_addresses(text: str) -> None:
 def test_refused_repository_addresses(text: str) -> None:
     with pytest.raises(InvalidRequestError):
         parse_repository(text)
+
+
+@pytest.mark.parametrize(
+    ("path", "language"),
+    [("a.c", "c"), ("a.h", "c"), ("a.hpp", "cpp"), ("run.sh", "shell"), ("README.md", None)],
+)
+def test_c_and_shell_are_listed_as_languages(path: str, language: str | None) -> None:
+    entry = inventory.TreeEntry("100644", "blob", "0" * 40, 10, path.encode())
+
+    record = inventory.describe(entry, max_file_bytes=1_000)
+
+    assert record is not None
+    assert record.language == language

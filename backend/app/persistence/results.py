@@ -130,3 +130,30 @@ def list_imports(
         query = query.where(AnalysisImport.ordinal > after)
     rows = session.execute(query.order_by(AnalysisImport.ordinal).limit(limit))
     return [(item, path, target_path) for item, path, target_path in rows]
+
+
+_FILE_EXCERPT = "file_excerpt"
+
+
+def files_with_excerpt(session: Session, run_id: UUID, file_ids: Sequence[UUID]) -> set[UUID]:
+    if not file_ids:
+        return set()
+    return set(
+        session.scalars(
+            select(SourceSnippet.file_id).where(
+                SourceSnippet.run_id == run_id,
+                SourceSnippet.file_id.in_(file_ids),
+                SourceSnippet.kind == _FILE_EXCERPT,
+            )
+        )
+    )
+
+
+def excerpt_of_file(session: Session, run_id: UUID, file_id: UUID) -> SourceSnippet | None:
+    return session.scalars(
+        select(SourceSnippet).where(
+            SourceSnippet.run_id == run_id,
+            SourceSnippet.file_id == file_id,
+            SourceSnippet.kind == _FILE_EXCERPT,
+        )
+    ).first()

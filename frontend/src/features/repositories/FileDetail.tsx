@@ -2,9 +2,11 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
+  getAnalysisFileExcerpt,
   getAnalysisSymbol,
   listAnalysisImports,
   listAnalysisSymbols,
+  type FileExcerpt,
   type ImportEntry,
   type SymbolEntry,
 } from "../../lib/api";
@@ -14,6 +16,20 @@ import { ErrorLine } from "../system/ErrorLine";
 import { buttonClass, linkClass } from "./shared";
 
 // Everything shown here is text from a repository. React escapes it; it is never set as HTML.
+
+function Stored({ excerpt }: { excerpt: FileExcerpt }) {
+  return (
+    <figure className="space-y-1">
+      <figcaption className="text-ink-secondary">
+        Lines {excerpt.start_line} to {excerpt.end_line}
+        {excerpt.redacted && ", secrets redacted"}
+      </figcaption>
+      <pre className="overflow-x-auto border border-border bg-surface-subtle p-2 font-mono">
+        {excerpt.content}
+      </pre>
+    </figure>
+  );
+}
 
 function Excerpt({ analysisId, symbolId }: { analysisId: string; symbolId: string }) {
   const { userId } = useAuth();
@@ -27,17 +43,21 @@ function Excerpt({ analysisId, symbolId }: { analysisId: string; symbolId: strin
   if (detail.isError) return <ErrorLine error={detail.error} />;
   const excerpt = detail.data.excerpt;
   if (excerpt === null) return <p className="text-ink-secondary">No excerpt was kept.</p>;
-  return (
-    <figure className="space-y-1">
-      <figcaption className="text-ink-secondary">
-        Lines {excerpt.start_line} to {excerpt.end_line}
-        {excerpt.redacted && ", secrets redacted"}
-      </figcaption>
-      <pre className="overflow-x-auto border border-border bg-surface-subtle p-2 font-mono">
-        {excerpt.content}
-      </pre>
-    </figure>
-  );
+  return <Stored excerpt={excerpt} />;
+}
+
+/** A configuration, build or documentation file, as plain text: never rendered as markup. */
+export function FileText({ analysisId, fileId }: { analysisId: string; fileId: string }) {
+  const { userId } = useAuth();
+  const token = useApiToken();
+  const text = useQuery({
+    queryKey: ["account", userId, "excerpt", analysisId, fileId],
+    queryFn: async ({ signal }) =>
+      getAnalysisFileExcerpt(await token(), analysisId, fileId, { signal }),
+  });
+  if (text.isPending) return <p className="text-ink-secondary">Loading…</p>;
+  if (text.isError) return <ErrorLine error={text.error} />;
+  return <Stored excerpt={text.data} />;
 }
 
 /** How far inside other declarations each one sits, from the ones loaded so far. */

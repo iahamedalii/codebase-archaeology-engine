@@ -76,7 +76,7 @@ class Extraction:
                 qualified_name=ir.clean(qualified_name, ir.MAX_QUALIFIED_NAME),
                 parent=parent,
                 start_line=start.start_point[0] + 1,
-                end_line=end.end_point[0] + 1,
+                end_line=_last_line(start, end),
                 signature=signature,
                 bases=tuple(bases[: ir.MAX_LIST_ITEMS]),
                 annotations=tuple(annotations[: ir.MAX_LIST_ITEMS]),
@@ -107,6 +107,12 @@ class Extraction:
                 level=level,
             )
         )
+
+
+def _last_line(start: Node, end: Node) -> int:
+    """1-based. A preprocessor line includes its newline, which is not a line of its own."""
+    row, column = end.end_point
+    return row if column == 0 and row > start.start_point[0] else row + 1
 
 
 # visit(node, containing symbol) -> the containing symbol for the node's children

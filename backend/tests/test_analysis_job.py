@@ -53,6 +53,17 @@ CODE: dict[str, bytes] = {
     "native/core.cc": b'#include "core.h"\nint n::Point::y() const { return 0; }\n',
     "broken.py": b"def fine():\n    pass\n\n)))) (((\n",
     "node_modules/x/index.js": b"function vendored() {}\n",
+    "lib/hash.h": b"#ifndef H\n#define H\nint hash(const char *s);\n#endif\n",
+    "lib/hash.c": b'#include "hash.h"\nint hash(const char *s) { return 0; }\n',
+    "scripts/run.sh": b"#!/bin/sh\n. ./env.sh\nstart() {\n  echo go\n}\n",
+    "scripts/env.sh": b"export DB_PASSWORD=hunter2secret\nload() { :; }\n",
+    "README.md": b"# Shop\n\nA cart.\n",
+    "package.json": b'{\n  "name": "shop"\n}\n',
+    "deploy/config.yaml": b"database:\n  password: hunter2secret\n",
+    "Dockerfile": b"FROM python:3.13\nENV API_TOKEN=abc123def456\n",
+    ".env": b"TOKEN=abc123def456\n",
+    "package-lock.json": b"{}\n",
+    "logo.svg": b"<svg/>\n",
 }
 
 
@@ -68,7 +79,12 @@ def _engine(**overrides: Any) -> Engine:
         lambda: ParserProcess(
             memory_mb=256, timeout_seconds=30, environment=inherited_process_environment()
         ),
-        AnalysisLimits(snippets=SnippetLimits(40, 4_096, 100, 100_000), **values),
+        AnalysisLimits(
+            snippets=SnippetLimits(40, 4_096, 100, 100_000),
+            document_max_bytes=8_192,
+            document_max_run_bytes=100_000,
+            **values,
+        ),
     )
 
 
@@ -175,8 +191,51 @@ def test_a_run_stores_symbols_imports_and_redacted_excerpts(
     assert not list((tmp_path / "ws").iterdir())
 
 
-def test_the_engine_version_is_the_phase_7_one() -> None:
-    assert ENGINE_VERSION == "0.7.0"
+def test_the_engine_version_is_the_phase_7_5_one() -> None:
+    assert ENGINE_VERSION == "0.7.5"
+
+
+def test_c_shell_and_documents_end_to_end(services: Services, tmp_path: Path) -> None:
+    account, run, failure = _analyse(services, tmp_path, CODE)
+
+    assert failure is None
+    results = ResultService(services.database)
+    files = {f.path: f for f in services.analyses.list_files(account, run.id, limit=200).items}
+    assert files["lib/hash.h"].language == "c"
+    assert files["native/core.h"].language == "cpp"  # it says namespace
+    assert files["scripts/run.sh"].language == "shell"
+    assert run.coverage is not None
+    languages: Any = run.coverage["languages"]
+    assert (languages["c"], languages["shell"]) == (2, 2)
+
+    symbols = {(s.path, s.name) for s in results.list_symbols(account, run.id, limit=200).items}
+    assert {("lib/hash.h", "hash"), ("lib/hash.c", "hash"), ("scripts/run.sh", "start")} <= symbols
+    imports = {
+        (i.path, i.specifier): (i.resolution, i.target_path)
+        for i in results.list_imports(account, run.id, limit=200).items
+    }
+    assert imports["lib/hash.c", "hash.h"] == ("internal", "lib/hash.h")
+    assert imports["scripts/run.sh", "./env.sh"] == ("internal", "scripts/env.sh")
+
+    shown = {path for path, f in files.items() if f.has_excerpt}
+    assert shown == {"README.md", "package.json", "deploy/config.yaml", "Dockerfile"}
+    readme = results.get_file_excerpt(account, run.id, files["README.md"].id)
+    assert (readme.content, readme.start_line, readme.end_line) == ("# Shop\n\nA cart.", 1, 3)
+    config = results.get_file_excerpt(account, run.id, files["deploy/config.yaml"].id)
+    assert config.redacted
+    assert run.coverage["documents"] == {"eligible": 4, "kept": 4, "redacted": 2}
+    for secret in ("hunter2secret", "abc123def456"):
+        ((leaks,),) = run_sql(
+            services.url,
+            "select count(*) from app.source_snippets where content like :needle",
+            needle=f"%{secret}%",
+        )
+        assert leaks == 0
+    for path in (".env", "lib/hash.c", "logo.svg"):
+        with pytest.raises(ResourceNotFoundError):
+            results.get_file_excerpt(account, run.id, files[path].id)
+    with pytest.raises(ResourceNotFoundError):
+        results.get_file_excerpt(create_account(services.url), run.id, files["README.md"].id)
 
 
 def test_pages_and_filters(services: Services, tmp_path: Path) -> None:
@@ -246,11 +305,15 @@ def test_the_accounts_excerpt_allowance_is_shared_between_runs(
 def test_a_repository_with_nothing_to_parse_completes_without_parsing(
     services: Services, tmp_path: Path
 ) -> None:
-    _, run, failure = _analyse(services, tmp_path, {"README.md": b"# hello\n"})
+    account, run, failure = _analyse(services, tmp_path, {"README.md": b"# hello\n"})
 
     assert failure is None
     assert run.coverage is not None
     assert run.coverage["analysis"] == "no_supported_files"
+    assert "parsing" not in run.coverage
+    assert run.coverage["documents"] == {"eligible": 1, "kept": 1, "redacted": 0}
+    (readme,) = services.analyses.list_files(account, run.id).items
+    assert readme.has_excerpt
     ((started,),) = run_sql(services.url, "select parsing_started_at from app.analysis_runs")
     assert started is None
 
@@ -377,3 +440,11 @@ def test_the_result_endpoints(
     other = {"Authorization": f"Bearer {idp.token(sub='00000000-0000-4000-8000-000000000002')}"}
     for path in ("symbols", f"symbols/{first['id']}", "imports"):
         assert client.get(f"{base}/{path}", headers=other).status_code == 404
+    readme = next(f for f in files if f["path"] == "Dockerfile")
+    assert readme["has_excerpt"] is True
+    excerpt = client.get(f"{base}/files/{readme['id']}/excerpt", headers=headers).get_json()
+    assert "content" in excerpt, excerpt
+    assert excerpt["content"].startswith("FROM python")
+    assert set(excerpt) == {"start_line", "end_line", "content", "redacted"}
+    assert client.get(f"{base}/files/{readme['id']}/excerpt", headers=other).status_code == 404
+    assert client.get(f"{base}/files/{readme['id']}/excerpt").status_code == 401

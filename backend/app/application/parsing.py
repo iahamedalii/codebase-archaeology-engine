@@ -1,8 +1,9 @@
 """From a commit's files to symbols, imports and excerpts (Doc 02 s7, ADR-0018).
 
 Two steps, matching the job's two stages: ``parse_files`` runs every supported file through the
-parser; ``assemble`` resolves imports and shapes the rows to store. Every total is capped while it
-is collected, so a repository built to be enormous cannot grow this process without limit.
+parser; ``assemble`` resolves imports and shapes the rows to store. ``collect_documents`` takes
+excerpts of files that are read but not parsed. Every total is capped while it is collected, so a
+repository built to be enormous cannot grow this process without limit.
 """
 
 import hashlib
@@ -11,9 +12,9 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 from uuid import UUID, uuid5
 
-from app.analysis import ir
+from app.analysis import documents, headers, ir
 from app.analysis.inventory import FileRecord
-from app.analysis.redaction import redact
+from app.analysis.redaction import PLACEHOLDER, redact
 from app.analysis.resolution import RESOLUTIONS, Resolver
 from app.analysis.snippets import SnippetCollector, SnippetLimits
 
@@ -21,7 +22,7 @@ from app.analysis.snippets import SnippetCollector, SnippetLimits
 READ_BATCH = 20
 _MAX_TOP_TYPES = 100
 _TYPE_KINDS = frozenset({"class", "interface", "enum", "record", "annotation"})
-PARSEABLE = frozenset({"python", "javascript", "typescript", "java", "cpp"})
+PARSEABLE = frozenset({"python", "javascript", "typescript", "java", "c", "cpp", "shell"})
 
 
 class ParserFailureError(Exception):
@@ -52,6 +53,8 @@ class AnalysisLimits:
     max_parser_failures: int
     snippets: SnippetLimits
     max_user_snippet_bytes: int
+    document_max_bytes: int
+    document_max_run_bytes: int
 
 
 @dataclass(frozen=True)
@@ -86,9 +89,21 @@ def parseable(records: Sequence[FileRecord]) -> list[FileRecord]:
 
 
 def grammar_for(record: FileRecord) -> str:
+    """``record.language`` must already be settled (see ``_settled``)."""
     if record.language == "typescript" and record.path.lower().endswith(".tsx"):
         return "tsx"
+    if record.language == "c" and record.path.lower().endswith(".h"):
+        return "c_header"
+    if record.language == "shell":
+        return "bash"
     return record.language or ""
+
+
+def _settled(record: FileRecord, source: bytes) -> FileRecord:
+    """A ``.h`` file is listed as C; its text may say it is C++."""
+    if record.language == "c" and record.path.lower().endswith(".h") and headers.is_cpp(source):
+        return replace(record, language="cpp")
+    return record
 
 
 def parse_files(
@@ -105,8 +120,9 @@ def parse_files(
     for start in range(0, len(records), READ_BATCH):
         batch = records[start : start + READ_BATCH]
         sources = dict(read(sorted({r.object_id for r in batch})))
-        for record in batch:
+        for listed in batch:
             checkpoint()
+            record = _settled(listed, sources[listed.object_id])
             key = (record.object_id, grammar_for(record))
             outcome = cache.get(key)
             if outcome is None:
@@ -143,7 +159,12 @@ def parse_files(
                 ]
                 parsed.java_types[record.path] = (outcome.package, names[:_MAX_TOP_TYPES])
             if parsed.snippets is not None:
-                parsed.snippets.add_file(record.path, sources[record.object_id], kept_symbols)
+                parsed.snippets.add_file(
+                    record.path,
+                    sources[record.object_id],
+                    kept_symbols,
+                    loose=record.language == "shell",
+                )
             parsed.files.append(
                 FileResult(
                     record,
@@ -181,6 +202,8 @@ class AnalysisRows:
     snippets: list[dict[str, Any]]
     coverage: dict[str, Any]
     max_user_snippet_bytes: int
+    languages: dict[str, str] = field(default_factory=dict)  # parsed files, as settled
+    eligible_documents: int = 0
 
 
 def assemble(
@@ -197,6 +220,7 @@ def assemble(
     imports: list[dict[str, Any]] = []
     symbol_ids: dict[tuple[str, int], UUID] = {}
     by_kind: dict[str, int] = {}
+    languages: dict[str, str] = {}
     by_resolution = dict.fromkeys(RESOLUTIONS, 0)
     by_language: dict[str, dict[str, int]] = {}
     totals = dict.fromkeys(ir.PARSE_STATUSES, 0)
@@ -211,7 +235,10 @@ def assemble(
         counts[result.status] += 1
         counts["symbols"] += len(result.symbols)
         counts["imports"] += len(result.imports)
+        loose = language == "shell"
+        languages[path] = language
         files[path] = {
+            "language": language,
             "parse_status": result.status,
             "parse_note": result.note,
             "error_lines": result.error_lines,
@@ -229,12 +256,12 @@ def assemble(
                     "parent_id": None if symbol.parent is None else symbol_ids[path, symbol.parent],
                     "ordinal": len(symbols),
                     "kind": symbol.kind,
-                    "name": redact(symbol.name),
-                    "qualified_name": redact(symbol.qualified_name),
+                    "name": redact(symbol.name, loose=loose),
+                    "qualified_name": redact(symbol.qualified_name, loose=loose),
                     # A default argument or a decorator can hold a credential.
-                    "signature": redact(symbol.signature),
-                    "bases": [redact(value) for value in symbol.bases],
-                    "annotations": [redact(value) for value in symbol.annotations],
+                    "signature": redact(symbol.signature, loose=loose),
+                    "bases": [redact(value, loose=loose) for value in symbol.bases],
+                    "annotations": [redact(value, loose=loose) for value in symbol.annotations],
                     "start_line": symbol.start_line,
                     "end_line": symbol.end_line,
                 }
@@ -249,7 +276,7 @@ def assemble(
                     "ordinal": len(imports),
                     "line": item.line,
                     "kind": item.kind,
-                    "specifier": redact(item.specifier),
+                    "specifier": redact(item.specifier, loose=loose),
                     "names": list(item.names),
                     "resolution": resolution.status,
                     "target_path": resolution.target,
@@ -262,18 +289,15 @@ def assemble(
         if symbol_id is None:
             continue
         snippets.append(
-            {
-                "id": uuid5(run_id, f"snippet\0{symbol_id}"),
-                "path": snippet.path,
-                "symbol_id": symbol_id,
-                "kind": "symbol_definition",
-                "start_line": snippet.start_line,
-                "end_line": snippet.end_line,
-                "content": snippet.content,
-                "content_sha256": hashlib.sha256(snippet.content.encode("utf-8")).hexdigest(),
-                "byte_size": snippet.byte_size,
-                "redacted": snippet.redacted,
-            }
+            _snippet_row(
+                uuid5(run_id, f"snippet\0{symbol_id}"),
+                snippet.path,
+                symbol_id,
+                "symbol_definition",
+                (snippet.start_line, snippet.end_line),
+                snippet.content,
+                redacted=snippet.redacted,
+            )
         )
 
     coverage: dict[str, Any] = {
@@ -293,14 +317,115 @@ def assemble(
             "truncated": parsed.imports_truncated,
         },
     }
-    return AnalysisRows(files, symbols, imports, snippets, coverage, limits.max_user_snippet_bytes)
+    return AnalysisRows(
+        files, symbols, imports, snippets, coverage, limits.max_user_snippet_bytes, languages
+    )
 
 
-def snippet_coverage(stored: Sequence[Mapping[str, Any]], selected: int) -> dict[str, Any]:
-    """Counted after the account's own cap has had its say."""
+def wanted_documents(records: Sequence[FileRecord]) -> list[FileRecord]:
+    """Files to show as text, shallowest first (so a cap keeps the ones at the top)."""
+    return sorted(
+        (
+            r
+            for r in records
+            if r.exclusion is None
+            and r.kind == "file"
+            and r.language is None
+            and r.size > 0
+            and documents.is_document(r.path)
+        ),
+        key=lambda r: documents.order(r.path),
+    )
+
+
+def collect_documents(
+    run_id: UUID,
+    records: Sequence[FileRecord],
+    read: Callable[[Sequence[str]], Iterator[tuple[str, bytes]]],
+    limits: AnalysisLimits,
+    checkpoint: Callable[[], None],
+) -> list[dict[str, Any]]:
+    """One excerpt row per document until the run's allowance is used.
+
+    ``records`` must come from ``wanted_documents``; ``read`` yields the first bytes of each, and
+    should give twice ``document_max_bytes`` so a secret lying across the cut is seen whole.
+    """
+    rows: list[dict[str, Any]] = []
+    used = 0
+    for start in range(0, len(records), READ_BATCH):
+        batch = records[start : start + READ_BATCH]
+        heads = dict(read(sorted({r.object_id for r in batch})))
+        for record in batch:
+            checkpoint()
+            found = documents.excerpt(heads[record.object_id], max_bytes=limits.document_max_bytes)
+            if found is None:
+                continue
+            content, end_line = found
+            size = len(content.encode("utf-8"))
+            if used + size > limits.document_max_run_bytes:
+                return rows
+            used += size
+            rows.append(
+                _snippet_row(
+                    uuid5(run_id, f"file\0{record.path}"),
+                    record.path,
+                    None,
+                    "file_excerpt",
+                    (1, end_line),
+                    content,
+                    redacted=PLACEHOLDER in content,
+                )
+            )
+    return rows
+
+
+def _snippet_row(
+    identifier: UUID,
+    path: str,
+    symbol_id: UUID | None,
+    kind: str,
+    lines: tuple[int, int],
+    content: str,
+    *,
+    redacted: bool,
+) -> dict[str, Any]:
+    encoded = content.encode("utf-8")
     return {
-        "total": len(stored),
-        "bytes": sum(int(s["byte_size"]) for s in stored),
-        "redacted": sum(1 for s in stored if s["redacted"]),
-        "left_out_by_account_limit": selected - len(stored),
+        "id": identifier,
+        "path": path,
+        "symbol_id": symbol_id,
+        "kind": kind,
+        "start_line": lines[0],
+        "end_line": lines[1],
+        "content": content,
+        "content_sha256": hashlib.sha256(encoded).hexdigest(),
+        "byte_size": len(encoded),
+        "redacted": redacted,
+    }
+
+
+def excerpt_coverage(
+    selected: Sequence[Mapping[str, Any]], stored: Sequence[Mapping[str, Any]], eligible: int
+) -> dict[str, Any]:
+    """Counted after the account's own cap has had its say.
+
+    ``eligible`` is the number of documents the run could have shown.
+    """
+    symbols = [s for s in stored if s["kind"] == "symbol_definition"]
+    files = [s for s in stored if s["kind"] == "file_excerpt"]
+    return {
+        "snippets": {
+            "total": len(symbols),
+            "bytes": sum(int(s["byte_size"]) for s in symbols),
+            "redacted": sum(1 for s in symbols if s["redacted"]),
+            "left_out_by_account_limit": sum(
+                1 for s in selected if s["kind"] == "symbol_definition"
+            )
+            - len(symbols),
+        },
+        "documents": {
+            "eligible": eligible,
+            "kept": len(files),
+            "redacted": sum(1 for s in files if s["redacted"]),
+        },
     }

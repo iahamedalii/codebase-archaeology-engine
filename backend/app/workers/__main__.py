@@ -26,7 +26,18 @@ from app.workers.runtime import Supervisor, WorkerRuntime, build_runtime, proces
 logger = logging.getLogger(__name__)
 
 
-def _graceful(base: type[Any], runtime: WorkerRuntime) -> type[Any]:
+def idle_wait_seconds(configured: int | None, platform: str) -> int | None:
+    """How long one blocking read of the queue may last; None keeps RQ's default.
+
+    Windows does not interrupt a blocking read, so a Ctrl+C or Ctrl+Break is only acted on when
+    the read returns: at RQ's default that is minutes (KI-36). POSIX interrupts it at once.
+    """
+    if configured is not None:
+        return configured
+    return 5 if platform == "win32" else None
+
+
+def _graceful(base: type[Any], runtime: WorkerRuntime, idle_wait: int | None) -> type[Any]:
     """An RQ worker class that also tells the running job to stop when asked to shut down."""
 
     class GracefulWorker(base):  # type: ignore[misc]
@@ -49,6 +60,8 @@ def _graceful(base: type[Any], runtime: WorkerRuntime) -> type[Any]:
             if not thread.is_alive():
                 self.pubsub.close()
 
+    if idle_wait is not None:
+        GracefulWorker.dequeue_timeout = property(lambda self: idle_wait)
     return GracefulWorker
 
 
@@ -82,7 +95,8 @@ def main(argv: list[str] | None = None) -> int:
     # worker process itself: the same code, without a separate process to kill on a timeout.
     forks = hasattr(os, "fork") and not args.simple
     base: type[Any] = Worker if forks else SimpleWorker
-    worker = _graceful(base, runtime)(
+    idle_wait = idle_wait_seconds(settings.worker_idle_wait_seconds, sys.platform)
+    worker = _graceful(base, runtime, idle_wait)(
         [queue],
         connection=runtime.redis,
         name=worker_id,

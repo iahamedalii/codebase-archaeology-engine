@@ -29,7 +29,7 @@ from app.application.ownership import ensure_owner
 from app.application.quota import QuotaService
 from app.application.store import store_errors
 from app.observability.context import correlation_id_var
-from app.persistence import analyses, files, jobs, ledger
+from app.persistence import analyses, files, jobs, ledger, results
 from app.persistence.database import Database
 from app.persistence.models import (
     CORE_FAILED,
@@ -156,6 +156,7 @@ class FileEntry:
     error_lines: int | None
     symbol_count: int | None
     import_count: int | None
+    has_excerpt: bool
 
 
 @dataclass(frozen=True)
@@ -342,6 +343,7 @@ class AnalysisService:
             rows = files.list_files(
                 session, run.id, after_path=after, excluded=excluded, limit=bounded + 1
             )
+            shown = results.files_with_excerpt(session, run.id, [r.id for r in rows[:bounded]])
             items = [
                 FileEntry(
                     row.id,
@@ -355,6 +357,7 @@ class AnalysisService:
                     row.error_lines,
                     row.symbol_count,
                     row.import_count,
+                    row.id in shown,
                 )
                 for row in rows[:bounded]
             ]

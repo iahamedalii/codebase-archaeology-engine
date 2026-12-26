@@ -336,3 +336,25 @@ Reported by you in the Phase 3 approval message; the builder did not observe or 
 - Found and fixed during these checks: memory held between files made a later legitimate file fail (retry in a fresh child); C function-pointer fields listed as methods (test added).
 - Hostile inputs: repeated `a<` at 128 KB and 1 MB (C++) and 1 MB (TypeScript) stopped by the limit; the next file parsed.
 - **NOT RUN:** the full backend suite; anything on Windows (including the Job Object limit and `dev.py` there); Docker image, Compose and the 512 MB container; a browser; CI; deployment and migration `0005` on Supabase.
+
+## TE-055 - Phase 7 local verification (you, Windows 11, reported 2026-12-25)
+- ZIP SHA-256 matched; `snapshot.py verify` 320/320; `dev.py setup` installed the parsers; Redis on 16379 without an override.
+- `ruff`, format, `mypy`, `verify_phase0.py` 20/20; frontend typecheck, lint, build, 76 tests. Backend: **709 passed, 4 skipped, 2 failed** (`test_github_connections.py`, `test_inventory.py`: builder's stale assertions).
+- `test_parser_process.py`: 6/6, no runaway memory.
+- Migration to `0005`; click (179 files, 2,107 symbols, 11 s), spring-petclinic (134, 245, 5.4 s), numpy (849 / 223 partly, 33,896 declarations, 10,925 imports, 54 s), fmt; spot checks matched; no memory-limit warnings; a private repository worked.
+- Cancel mid-parse and deletion clean. **One Ctrl+C did not stop the native worker within 60 s** (KI-36).
+- Docker worker at 512 MB: numpy completed, peak about 219 MiB, settled 76.7 MiB.
+- Not done, by your choice: commit, push, deploy.
+
+## TE-056 - Phase 7.5 starting state (builder, 2026-12-25)
+- Uploaded ZIP SHA-256 `83559506df1bbf693093eb066e18ee2d34ce10a9666f885ed61a793947601da7`, equal to the delivered one; no unsafe paths, links, `.git` or secret files; `snapshot.py verify` 320/320.
+- Both reported failures confirmed in the source. Found: the Phase 7 redaction missed unquoted secrets (`password: x`, `ENV K=v`, `export K=v`, bearer tokens, `#define`).
+
+## TE-057 - Phase 7.5 builder checks (2026-12-25, Linux, Python 3.12.3, PostgreSQL 16, Redis 7)
+- Backend test files added or changed, and unchanged ones covering changed code (D-061): 517 passed, 0 failed, on the finished code (27 files in two runs).
+- `alembic upgrade head`, `check` (no drift), `downgrade 0005`, `upgrade head`: succeeded on a throwaway database.
+- `ruff check`, `ruff format --check`, `mypy` (Linux and `--platform win32`): clean.
+- Frontend: format, lint, typecheck, build clean; `vitest` on `features/repositories` and `lib/api`: 29 passed.
+- Smoke, real worker with `CAE_WORKER_IDLE_WAIT_SECONDS=5`, cloning from GitHub: redis 12.5 s, curl 9.8 s, acme.sh 3.8 s, nvm 1.6 s; none failed; one SIGINT stopped the idle worker in 1.2 s. Highest summed RSS 228 MB (not a cgroup figure).
+- Found and fixed during these checks: one-line `class A {};` not recognised as C++; the new excerpt route lacked `@require_account` (it failed closed with a 500); C bitfield macros listed as methods; shell expansions, variable URL passwords and keyword `"token"` values redacted needlessly.
+- **NOT RUN:** the full backend and frontend suites; anything on Windows, including the Ctrl+C fix; Docker; a browser; CI; deployment; migrations `0005` and `0006` on Supabase.

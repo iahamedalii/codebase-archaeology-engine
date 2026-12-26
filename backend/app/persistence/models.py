@@ -87,6 +87,7 @@ SYMBOL_KINDS = (
     "function",
     "method",
     "constructor",
+    "macro",
 )
 IMPORT_KINDS = (
     "import",
@@ -97,6 +98,7 @@ IMPORT_KINDS = (
     "static",
     "include_quote",
     "include_system",
+    "source",
 )
 IMPORT_RESOLUTIONS = ("internal", "external", "ambiguous", "unresolved")
 

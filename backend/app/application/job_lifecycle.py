@@ -29,7 +29,7 @@ from app.application.job_errors import (
     PermanentJobError,
     TransientJobError,
 )
-from app.application.parsing import AnalysisRows, snippet_coverage
+from app.application.parsing import AnalysisRows, excerpt_coverage
 from app.application.quota import QuotaService
 from app.persistence import files as file_rows
 from app.persistence import jobs, results
@@ -199,8 +199,7 @@ class JobLifecycle:
                 raise LeaseLostError
             file_rows.insert_files(session, claim.run_id, files)
             if analysis is not None:
-                snippets = _store_analysis(session, claim, analysis)
-                coverage = {**coverage, "snippets": snippets}
+                coverage = {**coverage, **_store_analysis(session, claim, analysis)}
             file_rows.set_coverage(session, claim.run_id, coverage)
             if visibility is not None and provider_repo_id is not None:
                 file_rows.set_source_facts(
@@ -388,4 +387,4 @@ def _store_analysis(session: Session, claim: ClaimedJob, analysis: AnalysisRows)
             kept.append(snippet)
             remaining -= snippet["byte_size"]
     results.insert_snippets(session, map(with_file, kept))
-    return snippet_coverage(kept, len(analysis.snippets))
+    return excerpt_coverage(analysis.snippets, kept, analysis.eligible_documents)
