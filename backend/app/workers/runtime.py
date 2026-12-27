@@ -14,14 +14,29 @@ from redis import Redis
 
 from app.application.cleanup_executor import CleanupExecutor, StoreCleaner
 from app.application.dispatch import Dispatcher
+from app.application.graph_maintenance import (
+    GraphRunCleaner,
+    GraphSweeper,
+    SkippedGraphCleaner,
+)
+from app.application.graph_projection import unconfigured_graph_handler
+from app.application.graph_store import GraphStore
 from app.application.job_lifecycle import JobLifecycle
 from app.application.job_runner import Handler, HandlerRegistry, JobContext, JobRunner
 from app.application.quota import QuotaService
-from app.composition import build_acquisition, build_job_policy, build_quota_policies
+from app.composition import (
+    build_acquisition,
+    build_graph_store,
+    build_job_policy,
+    build_projection,
+    build_quota_policies,
+    build_sweep_policy,
+)
 from app.config import Settings
 from app.integrations import redis_queue
 from app.integrations.workspace import WorkspaceCleaner
 from app.persistence.database import Database
+from app.persistence.models import JOB_KIND_ANALYSIS, JOB_KIND_GRAPH
 from app.workers.rehearsal import rehearsal_handler
 
 logger = logging.getLogger(__name__)
@@ -82,13 +97,19 @@ class WorkerRuntime:
     stop: StopFlag
     publisher: redis_queue.RqPublisher
     workspaces: WorkspaceCleaner
+    graph: GraphStore | None = None
+    sweeper: GraphSweeper | None = None
 
     def close(self) -> None:
         self.database.dispose()
         self.redis.close()
+        if self.graph is not None:
+            self.graph.close()
 
 
-def default_registry(settings: Settings, acquisition: Handler) -> HandlerRegistry:
+def default_registry(
+    settings: Settings, acquisition: Handler, projection: Handler = unconfigured_graph_handler
+) -> HandlerRegistry:
     """The kinds of job this deployment can do.
 
     An analysis job copies and lists the repository (Phase 6); Phase 7 adds what follows. In
@@ -102,7 +123,7 @@ def default_registry(settings: Settings, acquisition: Handler) -> HandlerRegistr
         else:
             acquisition(context)
 
-    return HandlerRegistry({"analysis": analysis})
+    return HandlerRegistry({JOB_KIND_ANALYSIS: analysis, JOB_KIND_GRAPH: projection})
 
 
 def build_runtime(
@@ -111,6 +132,7 @@ def build_runtime(
     worker_id: str | None = None,
     registry: HandlerRegistry | None = None,
     stop: StopFlag | None = None,
+    graph_store: GraphStore | None = None,
 ) -> WorkerRuntime:
     if settings.runtime_database_url is None or settings.redis_url is None:
         raise RuntimeError("a worker needs CAE_DATABASE_URL and CAE_REDIS_URL")
@@ -120,7 +142,8 @@ def build_runtime(
     connection = redis_queue.connect(settings.redis_url.get_secret_value())
     policy = build_job_policy(settings)
     quota = QuotaService(database, build_quota_policies(settings))
-    lifecycle = JobLifecycle(database, quota, policy)
+    graph_store = graph_store or build_graph_store(settings)
+    lifecycle = JobLifecycle(database, quota, policy, project_graphs=graph_store is not None)
     presence = redis_queue.WorkerPresence(connection, namespace, worker)
     stop = stop or StopFlag(presence)
     queue = redis_queue.queue_for(connection, namespace, settings.queue_name)
@@ -132,8 +155,18 @@ def build_runtime(
     }
     workspaces = WorkspaceCleaner(settings.workspace_directory)
     cleaners["workspace"] = workspaces
+    cleaners["neo4j"] = (
+        SkippedGraphCleaner() if graph_store is None else GraphRunCleaner(graph_store)
+    )
     if registry is None:
-        registry = default_registry(settings, build_acquisition(settings, database))
+        acquisition = build_acquisition(settings, database)
+        registry = (
+            default_registry(settings, acquisition)
+            if graph_store is None
+            else default_registry(
+                settings, acquisition, build_projection(settings, database, graph_store)
+            )
+        )
     return WorkerRuntime(
         settings=settings,
         database=database,
@@ -146,6 +179,10 @@ def build_runtime(
         stop=stop,
         publisher=publisher,
         workspaces=workspaces,
+        graph=graph_store,
+        sweeper=None
+        if graph_store is None
+        else GraphSweeper(database, graph_store, build_sweep_policy(settings)),
     )
 
 
@@ -154,7 +191,8 @@ class Supervisor(threading.Thread):
 
     Each round: publish due dispatch records, settle attempts whose worker went silent, finish
     cancellations no worker holds, and record that this worker is alive. Less often: publish jobs
-    the queue seems to have lost, and run recorded deletions. A task that fails is logged and
+    the queue seems to have lost, run recorded deletions, and keep the graphs true to PostgreSQL
+    (ADR-0019). A task that fails is logged and
     tried again next round; one failing task never stops the others.
     """
 
@@ -183,6 +221,8 @@ class Supervisor(threading.Thread):
             self._safely("redeliver", runtime.dispatcher.redeliver_stale)
             self._safely("cleanup", runtime.cleanup.run_due)
             self._safely("workspaces", self._sweep_workspaces)
+            if runtime.sweeper is not None:
+                self._safely("graph", runtime.sweeper.sweep)
 
     def _sweep_workspaces(self) -> None:
         """Remove copies a killed process left behind: older than any job may run."""

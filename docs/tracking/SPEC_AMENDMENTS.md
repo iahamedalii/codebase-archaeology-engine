@@ -97,3 +97,10 @@ Implemented by ADR-0007: no component or icon library; Tailwind defaults cleared
 - **Decision / ADR:** D-061 / ADR-0018 addendum. **Type:** Extends scope.
 - **Original text affected:** Doc 01 s6, Doc 09 s4 (five initial languages).
 - **Effective rule:** Python, JavaScript, TypeScript, Java, C++, **C and Shell (`.sh`)**, with the support levels in `LANGUAGE_SUPPORT.md`.
+
+### AM-17 - The graph is built by its own job, on a local Neo4j
+- **Decision / ADR:** D-063 / ADR-0019. **Type:** Changes (sequencing and hosting).
+- **Original text affected:** Doc 03 s3 and s10 (projection before the analysis is finalised); ADR-0004 (meaning of "completed"); Doc 02 s16 and AM-10 (Neo4j AuraDB).
+- **Effective rule:** core results complete and settle quota without the graph; a separate graph job projects, retries and repairs. Neo4j is Community Edition in Docker and CI; production has none. Graph nodes hold identifiers and kinds only.
+- **Downstream:** migration `0007`; OpenAPI 0.6.0; Phase 9 and 10 read the graph API; Phase 12 graph retrieval must handle an unavailable graph.
+

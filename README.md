@@ -8,9 +8,9 @@ It is a portfolio and learning project. It is an exploration tool: it does not m
 
 ## Current status
 
-**Phases 0 to 6 are approved; Phase 7 (analysis engine) with the 7.5 update is implemented and awaiting verification.** Locally, a repository can be submitted by address or picked from a connected GitHub account; its commit is copied temporarily, listed and parsed, and you can browse each file's declarations and where its imports point, and read configuration and documentation files ([language support](docs/LANGUAGE_SUPPORT.md): C and C++ are partial). No graph, search, findings or AI yet. Submission is switched off in production because no worker is hosted.
+**Phases 0 to 7.5 are approved; Phase 8 (dependency graph) is implemented and awaiting verification.** Locally, a repository can be submitted by address or picked from a connected GitHub account; its commit is copied temporarily, listed and parsed, and you can browse each file's declarations and where its imports point, and read configuration and documentation files ([language support](docs/LANGUAGE_SUPPORT.md): C and C++ are partial). With a local Neo4j, a separate job then builds each run's dependency graph, readable through the API; drawing it comes in Phase 10. No search, findings or AI yet. Submission is switched off in production because no worker is hosted, and production has no graph database.
 
-**Phases 0 to 4:** The application has a deployed skeleton, Google and GitHub sign-in through Supabase Auth, server-side token verification, `GET /api/v1/users/me` and an account page, and the PostgreSQL model for repositories, analyses, jobs and an analysis quota. Phase 5 adds the job lifecycle: a Redis queue, a separate background worker, retries, cancellation, crash recovery and the endpoints to follow a job. **Nothing analyses a repository yet, nothing runs in production beyond the API, and starting an analysis is switched off outside local development.** Signing in does not grant access to any repository. See the [Phase 5 report](docs/tracking/phase-reports/PHASE_5_REPORT.md), [how to verify it](docs/setup/PHASE_5_VERIFICATION.md) and the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md).
+Deployed: the API, the frontend, sign-in and the database. See the [Phase 8 report](docs/tracking/phase-reports/PHASE_8_REPORT.md), [how to verify it](docs/setup/PHASE_8_VERIFICATION.md) and the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md).
 
 Provider setup: [`docs/setup/PHASE_3_SETUP.md`](docs/setup/PHASE_3_SETUP.md).
 
@@ -66,6 +66,7 @@ python scripts/dev.py setup      # creates .venv, installs backend and frontend 
 python scripts/dev.py db         # local PostgreSQL (needs Docker Desktop)
 python scripts/dev.py migrate    # create or update the tables
 python scripts/dev.py redis      # local Redis (needs Docker Desktop)
+python scripts/dev.py graph      # optional: local Neo4j (set CAE_NEO4J_URI and CAE_NEO4J_PASSWORD in .env)
 python scripts/dev.py worker     # background worker (needs db and redis)
 python scripts/dev.py rehearse   # development only: submit a rehearsal job and watch it run
 python scripts/dev.py api        # terminal 1: API on http://127.0.0.1:5000

@@ -19,10 +19,12 @@ from app.api.errors import register_error_handlers
 from app.api.middleware import register_middleware
 from app.api.v1 import api_v1
 from app.application.accounts import AccountService
+from app.application.graph_store import GraphStoreError
 from app.auth import TokenVerifier
-from app.composition import build_api_services, build_quota_policies
+from app.composition import build_api_services, build_graph_store, build_quota_policies
 from app.config import Settings, load_settings
 from app.integrations import redis_queue
+from app.integrations.neo4j_graph import Neo4jGraphStore
 from app.observability.logging import configure_logging
 from app.observability.readiness import ReadinessRegistry
 from app.persistence import Database
@@ -30,6 +32,7 @@ from app.persistence import Database
 API_PREFIX = "/api/v1"
 DATABASE_KEY = "cae.database"
 REDIS_KEY = "cae.redis"
+GRAPH_KEY = "cae.graph"
 
 
 def _connect(app: Flask, settings: Settings, readiness: ReadinessRegistry) -> None:
@@ -64,7 +67,12 @@ def _connect(app: Flask, settings: Settings, readiness: ReadinessRegistry) -> No
         database = Database(url)
         readiness.register("database", database.ping)
         accounts = AccountService(database)
-        services = build_api_services(settings, database, limiter)
+        graph_store = build_graph_store(settings)
+        if graph_store is not None:
+            # Advisory: without the graph every stored result can still be read.
+            readiness.register("graph", lambda: _graph_answers(graph_store), critical=False)
+            app.extensions[GRAPH_KEY] = graph_store
+        services = build_api_services(settings, database, limiter, graph_store)
         app.extensions[DATABASE_KEY] = database  # so a short-lived caller can close the pool
     app.extensions[VERIFIER_KEY] = verifier
     app.extensions[ACCOUNTS_KEY] = accounts
@@ -76,6 +84,14 @@ def _redis_answers(connection: object) -> bool:
         return bool(connection.ping())  # type: ignore[attr-defined]
     except Exception:
         return False
+
+
+def _graph_answers(store: Neo4jGraphStore) -> bool:
+    try:
+        store.ping()
+    except GraphStoreError:
+        return False
+    return True
 
 
 def create_app(settings: Settings | None = None) -> Flask:
@@ -110,4 +126,11 @@ def create_app(settings: Settings | None = None) -> Flask:
     return app
 
 
-__all__ = ["API_PREFIX", "DATABASE_KEY", "REDIS_KEY", "build_quota_policies", "create_app"]
+__all__ = [
+    "API_PREFIX",
+    "DATABASE_KEY",
+    "GRAPH_KEY",
+    "REDIS_KEY",
+    "build_quota_policies",
+    "create_app",
+]

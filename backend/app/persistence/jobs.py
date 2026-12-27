@@ -20,6 +20,7 @@ from app.persistence.models import (
     CORE_PENDING,
     CORE_RUNNING,
     ERROR_WORKER_SHUTDOWN,
+    JOB_KIND_ANALYSIS,
     JOB_QUEUED,
     KIND_REFUND,
     REASON_PLATFORM_FAILURE,
@@ -449,14 +450,21 @@ def count_active_jobs_of_owner(session: Session, owner_id: UUID) -> int:
         select(func.count())
         .select_from(Job)
         .join(AnalysisRun, AnalysisRun.id == Job.run_id)
-        .where(AnalysisRun.owner_id == owner_id, Job.state.in_(ACTIVE_JOB_STATES))
+        .where(
+            AnalysisRun.owner_id == owner_id,
+            # Graph jobs are the platform's upkeep: they never count against a limit (ADR-0019).
+            Job.kind == JOB_KIND_ANALYSIS,
+            Job.state.in_(ACTIVE_JOB_STATES),
+        )
     )
     return int(count or 0)
 
 
 def count_active_jobs(session: Session) -> int:
     count = session.scalar(
-        select(func.count()).select_from(Job).where(Job.state.in_(ACTIVE_JOB_STATES))
+        select(func.count())
+        .select_from(Job)
+        .where(Job.kind == JOB_KIND_ANALYSIS, Job.state.in_(ACTIVE_JOB_STATES))
     )
     return int(count or 0)
 
@@ -466,19 +474,23 @@ def retry_at_of(session: Session, job_id: UUID) -> datetime | None:
 
 
 def latest_job_of_run(session: Session, run_id: UUID) -> Job | None:
+    """The run's analysis job: graph jobs are reported through the graph's status."""
     return session.scalars(
-        select(Job).where(Job.run_id == run_id).order_by(Job.created_at.desc(), Job.id).limit(1)
+        select(Job)
+        .where(Job.run_id == run_id, Job.kind == JOB_KIND_ANALYSIS)
+        .order_by(Job.created_at.desc(), Job.id)
+        .limit(1)
     ).first()
 
 
 def latest_jobs_by_run(session: Session, run_ids: Sequence[UUID]) -> dict[UUID, Job]:
-    """The newest job of each run, in one query."""
+    """The newest analysis job of each run, in one query."""
     if not run_ids:
         return {}
     rows = session.scalars(
         select(Job)
         .ext(distinct_on(Job.run_id))
-        .where(Job.run_id.in_(run_ids))
+        .where(Job.run_id.in_(run_ids), Job.kind == JOB_KIND_ANALYSIS)
         .order_by(Job.run_id, Job.created_at.desc(), Job.id)
     ).all()
     return {job.run_id: job for job in rows}

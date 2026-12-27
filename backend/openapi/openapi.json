@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "GitHub Codebase Archaeology Engine API",
-    "version": "0.5.0",
-    "description": "Phase 7.5 contract: health, readiness, the shared error envelope, the caller's own account, analyses and their jobs, their files, symbols, imports and document excerpts, and usage. Bearer access token from Supabase Auth. Submitting an analysis (POST /analyses and /analyses/{id}/retry) answers 503 SUBMISSION_UNAVAILABLE unless the deployment turns it on (CAE_ANALYSIS_SUBMISSION_ENABLED); until a worker is hosted only local development does (D-060). Names, signatures, specifiers and excerpts in results are untrusted repository text. Browser access from another origin is governed by an exact-origin CORS allowlist (CAE_CORS_ALLOWED_ORIGINS, ADR-0011). CORS is not authentication. Hand-maintained; the endpoint set is checked against the Flask URL map by backend/tests/test_openapi_contract.py."
+    "version": "0.6.0",
+    "description": "Phase 8 contract: health, readiness, the shared error envelope, the caller's own account, analyses and their jobs, their files, symbols, imports, document excerpts and dependency graph, and usage. Bearer access token from Supabase Auth. Submitting an analysis (POST /analyses and /analyses/{id}/retry) answers 503 SUBMISSION_UNAVAILABLE unless the deployment turns it on (CAE_ANALYSIS_SUBMISSION_ENABLED); until a worker is hosted only local development does (D-060). Names, signatures, specifiers and excerpts in results are untrusted repository text. Browser access from another origin is governed by an exact-origin CORS allowlist (CAE_CORS_ALLOWED_ORIGINS, ADR-0011). CORS is not authentication. The graph is a second copy of a run's structure: reading it answers 503 GRAPH_UNAVAILABLE, with a reason, unless it is validated and present; every stored result stays readable without it (ADR-0019). Hand-maintained; the endpoint set is checked against the Flask URL map by backend/tests/test_openapi_contract.py."
   },
   "servers": [
     {
@@ -1349,6 +1349,334 @@
         }
       }
     },
+    "/analyses/{analysis_id}/graph": {
+      "get": {
+        "operationId": "getAnalysisGraph",
+        "summary": "The files with the most imports, and the imports between them.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "At most `limit` files and 500 edges; `truncated` says there is more.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: no such analysis, or it is someone else's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GRAPH_UNAVAILABLE. details.reason is not_ready, not_configured, none, pending, writing, failed, lost or unreachable; details.graph_status is the run's graph_status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analyses/{analysis_id}/graph/expand": {
+      "get": {
+        "operationId": "expandAnalysisGraph",
+        "summary": "One node's neighbourhood, breadth first.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "node_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "out",
+                "in",
+                "both"
+              ],
+              "default": "both"
+            }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Comma-separated: IMPORTS, CONTAINS. Both by default."
+            }
+          },
+          {
+            "name": "depth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 300,
+              "default": 100,
+              "description": "Nodes. Edges are capped at 1000."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Direction `in` gives reverse dependencies.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: no such analysis, or it is someone else's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GRAPH_UNAVAILABLE. details.reason is not_ready, not_configured, none, pending, writing, failed, lost or unreachable; details.graph_status is the run's graph_status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analyses/{analysis_id}/graph/retry": {
+      "post": {
+        "operationId": "retryAnalysisGraph",
+        "summary": "Queue a rebuild of the graph. No quota is used.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued; accepted is false when a graph job was already waiting or running.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphRetryAccepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: no such analysis, or it is someone else's.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "GRAPH_ALREADY_BUILT.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "GRAPH_UNAVAILABLE. details.reason is not_ready, not_configured, none, pending, writing, failed, lost or unreachable; details.graph_status is the run's graph_status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/github/connection": {
       "get": {
         "operationId": "getGitHubConnection",
@@ -1933,7 +2261,10 @@
           "job_id",
           "job_state",
           "repository",
-          "coverage"
+          "coverage",
+          "graph_status",
+          "graph_error_code",
+          "availability"
         ],
         "properties": {
           "id": {
@@ -2022,6 +2353,35 @@
                 "type": "null"
               }
             ]
+          },
+          "graph_status": {
+            "type": "string",
+            "enum": [
+              "none",
+              "pending",
+              "writing",
+              "validated",
+              "failed"
+            ]
+          },
+          "graph_error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "availability": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "complete",
+              "degraded",
+              "failed",
+              null
+            ],
+            "description": "complete: results and graph. degraded: results without a validated graph. null until finished, and for a cancelled run."
           }
         }
       },
@@ -2986,6 +3346,158 @@
           },
           "redacted": {
             "type": "boolean"
+          }
+        }
+      },
+      "GraphNode": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "kind",
+          "name",
+          "qualified_name",
+          "path",
+          "language",
+          "line",
+          "imports"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "file",
+              "symbol"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "qualified_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "imports": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "In the overview: imports in and out."
+          }
+        }
+      },
+      "GraphEdge": {
+        "type": "object",
+        "required": [
+          "source",
+          "target",
+          "type",
+          "count"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "target": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "CONTAINS",
+              "IMPORTS"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "description": "Import statements behind the edge."
+          }
+        }
+      },
+      "GraphView": {
+        "type": "object",
+        "required": [
+          "nodes",
+          "edges",
+          "truncated",
+          "total_nodes",
+          "total_edges",
+          "imports_without_edge"
+        ],
+        "properties": {
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GraphNode"
+            }
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GraphEdge"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "total_nodes": {
+            "type": "integer"
+          },
+          "total_edges": {
+            "type": "integer"
+          },
+          "imports_without_edge": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Imports of the run that name no file of it, by resolution."
+          }
+        }
+      },
+      "GraphRetryAccepted": {
+        "type": "object",
+        "required": [
+          "accepted",
+          "job_id",
+          "status_url"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "job_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status_url": {
+            "type": "string"
           }
         }
       }

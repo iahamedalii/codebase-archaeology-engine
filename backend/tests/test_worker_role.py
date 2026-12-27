@@ -16,7 +16,10 @@ from sqlalchemy.exc import ProgrammingError
 
 from app.application.cleanup_executor import CleanupExecutor
 from app.application.dispatch import Dispatcher
+from app.application.graph_maintenance import GraphRunCleaner, GraphSweeper, SweepPolicy
+from app.application.graph_projection import GraphProjectionHandler
 from app.application.job_lifecycle import JobLifecycle
+from app.application.job_runner import HandlerRegistry, JobRunner, RunOutcome
 from app.application.quota import QuotaService
 from app.composition import build_quota_policies
 from app.config import Settings
@@ -34,6 +37,7 @@ from conftest import (
     refunds,
     run_sql,
 )
+from graph_support import MemoryGraphStore, complete_analysis, graph_jobs
 
 CREATE_ROLES = """
 do $$ begin
@@ -230,3 +234,45 @@ def test_worker_role_sql_grants_exactly_what_the_migration_grants() -> None:
         start = migration.index(marker if marker in migration else "rolname = 'cae_worker'")
         worker_block = migration[start : migration.index("def downgrade")]
         assert _statements(worker_block) <= _statements(sql), name
+
+
+def test_the_worker_role_can_build_sweep_and_delete_a_graph(role_database: str) -> None:
+    """Migration 0007: queue the graph job, keep its status, and remove the graph on deletion."""
+    owner = build_services(role_database)
+    worker = Database(_as(role_database, "cae_worker"))
+    try:
+        store = MemoryGraphStore()
+        quota = QuotaService(worker, build_quota_policies(Settings(_env_file=None, env="test")))
+        lifecycle = JobLifecycle(worker, quota, job_policy(), project_graphs=True)
+        account = create_account(role_database)
+        job_id, _ = queue_job(owner, account)
+        run_id = complete_analysis(lifecycle, job_id)
+        handler = GraphProjectionHandler(worker, store, max_nodes=100, max_edges=100)
+        runner = JobRunner(
+            lifecycle, HandlerRegistry({"graph_repair": handler}), job_policy(), worker_id="w"
+        )
+        assert runner.run(graph_jobs(role_database, run_id)[0][0]) is RunOutcome.COMPLETED
+
+        store.remove_batch(run_id, 100)
+        sweeper = GraphSweeper(
+            worker,
+            store,
+            SweepPolicy(
+                max_repairs=3,
+                job_max_attempts=3,
+                repair_cooldown=timedelta(0),
+                recheck_after=timedelta(0),
+            ),
+        )
+        assert sweeper.sweep() == 1  # reads, marks lost, locks the account, inserts the job
+
+        owner.deletion.delete_run(account, run_id)
+        lifecycle.settle_orphan_cancellations()
+        CleanupExecutor(worker, {"neo4j": GraphRunCleaner(store)}).run_due()
+        ((left,),) = run_sql(
+            role_database, "select count(*) from app.analysis_runs where id = :r", r=run_id
+        )
+        assert left == 0 and store.is_empty(run_id)
+    finally:
+        worker.dispose()
+        owner.database.dispose()

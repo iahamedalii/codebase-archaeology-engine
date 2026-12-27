@@ -12,6 +12,10 @@ from app.application.admission import Admission, AdmissionPolicy, RateLimiter
 from app.application.analyses import AnalysisService
 from app.application.connections import ConnectionService
 from app.application.deletion import DeletionService
+from app.application.graph_maintenance import SweepPolicy
+from app.application.graph_projection import GraphProjectionHandler
+from app.application.graph_queries import GraphService
+from app.application.graph_store import GraphStore
 from app.application.job_lifecycle import JobPolicy
 from app.application.jobs import JobService
 from app.application.parsing import AnalysisLimits
@@ -23,6 +27,7 @@ from app.config import Settings
 from app.config.process_env import inherited_process_environment
 from app.integrations.git_client import GitClient
 from app.integrations.github_client import GitHubClient
+from app.integrations.neo4j_graph import Neo4jGraphStore
 from app.integrations.parser_process import ParserProcess
 from app.integrations.workspace import WorkspaceCleaner
 from app.persistence.database import Database
@@ -140,8 +145,41 @@ def build_acquisition(settings: Settings, database: Database) -> AcquisitionHand
     )
 
 
+def build_graph_store(settings: Settings) -> Neo4jGraphStore | None:
+    """None when no graph database is configured. Connects on first use, not here."""
+    if settings.neo4j_uri is None or settings.neo4j_password is None:
+        return None
+    return Neo4jGraphStore(
+        settings.neo4j_uri,
+        settings.neo4j_user,
+        settings.neo4j_password.get_secret_value(),
+        query_timeout_seconds=settings.graph_query_timeout_seconds,
+    )
+
+
+def build_projection(
+    settings: Settings, database: Database, store: GraphStore
+) -> GraphProjectionHandler:
+    return GraphProjectionHandler(
+        database,
+        store,
+        max_nodes=settings.graph_max_nodes,
+        max_edges=settings.graph_max_edges,
+    )
+
+
+def build_sweep_policy(settings: Settings) -> SweepPolicy:
+    return SweepPolicy(
+        max_repairs=settings.graph_max_auto_repairs,
+        job_max_attempts=settings.job_max_attempts,
+    )
+
+
 def build_api_services(
-    settings: Settings, database: Database, limiter: RateLimiter | None
+    settings: Settings,
+    database: Database,
+    limiter: RateLimiter | None,
+    graph_store: GraphStore | None = None,
 ) -> ApiServices:
     quota = QuotaService(database, build_quota_policies(settings))
     return ApiServices(
@@ -158,4 +196,10 @@ def build_api_services(
         deletion=DeletionService(database),
         connections=build_connections(settings, database),
         results=ResultService(database),
+        graph=GraphService(
+            database,
+            graph_store,
+            admission=build_admission(settings, limiter),
+            job_max_attempts=settings.job_max_attempts,
+        ),
     )

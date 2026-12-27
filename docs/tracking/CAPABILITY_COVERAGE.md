@@ -7,13 +7,13 @@ Implements the tracking the audit addendum asks for (`spec/06_Roadmap_Audit_Adde
 | ID | Capability | Phase(s) | Status | Acceptance evidence |
 |---|---|---|---|---|
 | AE-01 | Repository processing and file inventory | P6, P7 | IMPLEMENTED (P6, P7) | TE-052, TE-054 |
-| AE-02 | Exclusions, processing coverage and failure reporting | P6, P7, P8 | IMPLEMENTED for P6, P7; graph part in P8 | `test_analysis_job.py`; TE-054 |
+| AE-02 | Exclusions, processing coverage and failure reporting | P6, P7, P8 | IMPLEMENTED (P6, P7; P8: imports without an edge are counted on graph reads) | `test_analysis_job.py`, `test_api_graph.py`; TE-054, TE-060 |
 | AE-03 | Language detection and adapters (Python, JavaScript, TypeScript, Java, C++) | P7 | IMPLEMENTED | `LANGUAGE_SUPPORT.md`; `test_engine_extraction.py` |
 | AE-04 | AST parsing and shared intermediate representation (IR) | P7 | IMPLEMENTED | ADR-0018; `test_engine_extraction.py` |
 | AE-05 | Files, modules, symbols, classes, functions and methods | P7, P8 | IMPLEMENTED for P7 (stored, listed); views grow in P9 | `test_analysis_job.py` |
 | AE-06 | Imports and supported relationship extraction | P7 | IMPLEMENTED: imports, containment, declared bases; no calls | `test_engine_extraction.py` |
 | AE-07 | Dependency resolution and its limitations | P7, P8 | IMPLEMENTED for P7 (file level) | `test_engine_results.py`; TE-054 |
-| AE-08 | Dependency graph, traversal and reverse dependencies | P8, P10, P11 (SI-19) | NOT STARTED | - |
+| AE-08 | Dependency graph, traversal and reverse dependencies | P8, P10, P11 (SI-19) | IN PROGRESS: P8 bounded traversal and reverse dependencies through the API; drawing in P10 | `test_api_graph.py`; TE-060 |
 | AE-09 | Cycle detection | P11 | NOT STARTED | - |
 | AE-10 | Architecture inference and evidence | P11 | NOT STARTED | - |
 | AE-11 | Potential unused/dead-code analysis and caveats | P11 | NOT STARTED | - |
@@ -21,7 +21,7 @@ Implements the tracking the audit addendum asks for (`spec/06_Roadmap_Audit_Adde
 | AE-13 | Repository history and evolution within agreed scope | P6 (acquisition), P11 | NOT STARTED | - |
 | AE-14 | Search within agreed scope | P10 (scope: SI-11) | NOT STARTED | - |
 | AE-15 | Metrics and summaries within agreed scope | P7, P8, P9, P11 | IN PROGRESS: coverage totals | `test_analysis_job.py` |
-| AE-16 | Graph projection, persistence, querying, repair and lifecycle (status model: ADR-0004) | P8 | NOT STARTED | - |
+| AE-16 | Graph projection, persistence, querying, repair and lifecycle (status model: ADR-0004) | P8 | IMPLEMENTED (P8), real Neo4j NOT RUN by the builder (KI-56) | `test_graph_jobs.py`, `test_graph_store_contract.py`; TE-060 |
 | AE-17 | Controlled test repositories and analysis evaluation | P7 onward, P13 | IN PROGRESS: fixtures with expected results | engine tests |
 
 ## B. AI subsystem (addendum section 3)

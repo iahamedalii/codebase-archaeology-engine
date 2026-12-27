@@ -1,4 +1,4 @@
-# Module map (Phase 7)
+# Module map (Phase 8)
 
 Only modules that exist are listed. The first tables describe the Phase 4 base; later sections add to it.
 
@@ -48,6 +48,20 @@ The import rules are enforced by a test that reads source files; a violation fai
 | `test/` | Vitest setup and helpers |
 
 Client/server boundary: pages never call `fetch` or build URLs; they use TanStack Query with functions from `lib/api`. Server data lives in the query cache, not in global client state.
+
+## Phase 8 additions (dependency graph, ADR-0019)
+
+| Path | Responsibility |
+|---|---|
+| `backend/app/analysis/graph.py` | Pure rules: which nodes and edges a run's stored rows give, and the size limits |
+| `backend/app/application/graph_store.py` | What the application needs from a graph database (the port) |
+| `backend/app/integrations/neo4j_graph.py` | The only code that speaks Cypher: fixed query strings, parameters only |
+| `backend/app/application/graph_projection.py` | The graph job: clear, write in batches, validate, mark |
+| `backend/app/application/graph_maintenance.py` | The sweeper (backfill, repair, lost graphs) and the deletion cleaners |
+| `backend/app/application/graph_status.py`, `graph_queries.py` | What a person is told; bounded, owner-only reads and retry |
+| `backend/app/persistence/graph.py` | Projection records, graph jobs and the rows a graph is built from |
+| `backend/app/api/v1/graph.py` | `/analyses/{id}/graph`, `/graph/expand`, `/graph/retry` |
+| `backend/app/workers/graph.py` | `python -m app.workers.graph setup`: constraints and indexes |
 
 ## Phase 7 additions (analysis engine)
 

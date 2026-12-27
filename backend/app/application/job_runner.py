@@ -94,6 +94,12 @@ class JobContext:
     def record_commit(self, commit: str) -> None:
         self._lifecycle.record_commit(self.claim, commit)
 
+    def start_projection(self) -> None:
+        self._lifecycle.start_projection(self.claim)
+
+    def finish_projection(self, nodes: int, edges: int) -> None:
+        self._lifecycle.finish_projection(self.claim, nodes, edges)
+
     def record_inventory(
         self,
         files: Sequence[Mapping[str, Any]],

@@ -3,8 +3,10 @@
 Deleting something hides it at once and records one step per store that must forget it. This runs
 those steps, each in its own transaction and each retried on its own, so a failure in one store
 never undoes or blocks another. A store with no cleaner in this process is left alone, never
-reported as done: nothing in this phase has put anything in Neo4j, but nothing here may claim it
-has been cleaned either.
+reported as done.
+
+Two things make a step wait without using up an attempt: a job of the run that has not ended yet
+(it could still write), and a store that cannot be reached.
 """
 
 import logging
@@ -14,11 +16,12 @@ from datetime import timedelta
 from typing import Protocol
 from uuid import UUID
 
-from sqlalchemy import delete, exists, func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.persistence.database import Database
 from app.persistence.models import (
+    ACTIVE_JOB_STATES,
     TARGET_ACCOUNT,
     TARGET_RUN,
     TARGET_SOURCE,
@@ -35,11 +38,25 @@ POSTGRES = "postgres"
 MAX_STEP_ATTEMPTS = 10
 MAX_RETRY_DELAY = timedelta(hours=1)
 FAILED_CODE = "CLEANUP_FAILED"
+BUSY_DELAY = timedelta(seconds=30)
+UNREACHABLE_DELAY = timedelta(seconds=60)
+UNREACHABLE_CODE = "STORE_UNREACHABLE"
+
+
+class StoreUnreachableError(Exception):
+    """The store cannot be asked at the moment. Not a failure of this deletion."""
+
+
+class _JobStillActive(Exception):
+    pass
 
 
 class StoreCleaner(Protocol):
-    def remove(self, namespace_id: UUID) -> None:
-        """Remove everything the store holds for this run, source or account. Safe to repeat."""
+    def remove(self, namespace_id: UUID) -> str | None:
+        """Remove everything the store holds for this run, source or account. Safe to repeat.
+
+        May return a short code to record with the completed step.
+        """
         ...
 
 
@@ -73,9 +90,14 @@ class CleanupExecutor:
                     claimed = self._lock_step(session, step.step_id)
                     if not claimed:
                         continue  # another worker has it, or it is already done
-                    self._execute(session, step)
-                    self._complete(session, step)
+                    note = self._execute(session, step)
+                    self._complete(session, step, note)
                 finished += 1
+            except _JobStillActive:
+                self._defer(step, BUSY_DELAY, None)
+            except StoreUnreachableError:
+                logger.warning("cleanup store unreachable", extra={"store": step.store})
+                self._defer(step, UNREACHABLE_DELAY, UNREACHABLE_CODE)
             except Exception as error:
                 logger.warning(
                     "cleanup step failed",
@@ -119,25 +141,31 @@ class CleanupExecutor:
         )
         return found is not None
 
-    def _execute(self, session: Session, step: _Due) -> None:
+    def _execute(self, session: Session, step: _Due) -> str | None:
+        if self._has_active_job(session, step):
+            raise _JobStillActive
         if step.store == POSTGRES:
             self._remove_rows(session, step)
-            return
+            return None
         # The store's own call happens inside this transaction: if it fails, the step stays pending.
-        self._cleaners[step.store].remove(step.namespace_id)
+        return self._cleaners[step.store].remove(step.namespace_id)
+
+    def _has_active_job(self, session: Session, step: _Due) -> bool:
+        query = select(Job.id).where(Job.state.in_(ACTIVE_JOB_STATES))
+        if step.store == POSTGRES and step.target_type == TARGET_SOURCE:
+            query = query.join(AnalysisRun, AnalysisRun.id == Job.run_id).where(
+                AnalysisRun.source_id == step.namespace_id
+            )
+        else:
+            query = query.where(Job.run_id == step.namespace_id)
+        return session.scalar(query.limit(1)) is not None
 
     def _remove_rows(self, session: Session, step: _Due) -> None:
         """Delete a hidden run or source. Rows below it go with the foreign-key cascades."""
         if step.target_type == TARGET_RUN:
-            busy = exists().where(
-                Job.run_id == AnalysisRun.id,
-                Job.state.in_(("queued", "running", "cancel_requested")),
-            )
             session.execute(
                 delete(AnalysisRun).where(
-                    AnalysisRun.id == step.namespace_id,
-                    AnalysisRun.deleted_at.is_not(None),
-                    ~busy,
+                    AnalysisRun.id == step.namespace_id, AnalysisRun.deleted_at.is_not(None)
                 )
             )
         elif step.target_type == TARGET_SOURCE:
@@ -150,7 +178,7 @@ class CleanupExecutor:
         else:  # pragma: no cover - excluded by the due query
             raise ValueError("unsupported cleanup target")
 
-    def _complete(self, session: Session, step: _Due) -> None:
+    def _complete(self, session: Session, step: _Due, note: str | None) -> None:
         session.execute(
             update(CleanupStep)
             .where(CleanupStep.id == step.step_id)
@@ -158,7 +186,7 @@ class CleanupExecutor:
                 status="done",
                 completed_at=func.now(),
                 attempts=CleanupStep.attempts + 1,
-                last_error_code=None,
+                last_error_code=note,
             )
         )
         remaining = session.scalar(
@@ -172,6 +200,17 @@ class CleanupExecutor:
                 .where(CleanupIntent.id == step.intent_id)
                 .values(completed_at=func.now())
             )
+
+    def _defer(self, step: _Due, delay: timedelta, code: str | None) -> None:
+        try:
+            with self._database.transaction() as session:
+                session.execute(
+                    update(CleanupStep)
+                    .where(CleanupStep.id == step.step_id, CleanupStep.status == "pending")
+                    .values(next_attempt_at=func.now() + delay, last_error_code=code)
+                )
+        except Exception:
+            logger.exception("could not postpone a cleanup step")
 
     def _record_failure(self, step: _Due) -> None:
         attempts = step.attempts + 1

@@ -8,6 +8,7 @@ import type {
   FilePage,
   GitHubConnection,
   GitHubRepository,
+  GraphStatus,
   InventoryFile,
   CancelResult,
   CurrentUser,
@@ -46,6 +47,9 @@ export const API_OPERATIONS = {
   getAnalysisSymbol: "/analyses/{analysis_id}/symbols/{symbol_id}",
   listAnalysisImports: "/analyses/{analysis_id}/imports",
   getAnalysisFileExcerpt: "/analyses/{analysis_id}/files/{file_id}/excerpt",
+  getAnalysisGraph: "/analyses/{analysis_id}/graph",
+  expandAnalysisGraph: "/analyses/{analysis_id}/graph/expand",
+  retryAnalysisGraph: "/analyses/{analysis_id}/graph/retry",
   getGitHubConnection: "/github/connection",
   disconnectGitHub: "/github/connection",
   beginGitHubConnect: "/github/connect",
@@ -158,6 +162,14 @@ const ANALYSIS_STATUSES: readonly AnalysisStatus[] = [
   "core_failed",
   "cancelled",
 ];
+const GRAPH_STATUSES: readonly GraphStatus[] = [
+  "none",
+  "pending",
+  "writing",
+  "validated",
+  "failed",
+];
+const AVAILABILITY = ["complete", "degraded", "failed"] as const;
 const OUTCOMES: readonly SubmitOutcome[] = [
   "created",
   "replayed",
@@ -327,6 +339,10 @@ function parseCoverage(data: unknown): Coverage | null {
 function parseAnalysis(data: unknown): Analysis {
   if (!isRecord(data)) throw invalid();
   const revision = data["revision"];
+  // Absent from an API that predates the graph, which a rolling deploy can briefly serve.
+  const graphStatus = data["graph_status"] ?? "none";
+  const graphError = data["graph_error_code"] ?? null;
+  const availability = data["availability"] ?? null;
   if (
     typeof data["id"] !== "string" ||
     typeof data["repository_source_id"] !== "string" ||
@@ -340,7 +356,10 @@ function parseAnalysis(data: unknown): Analysis {
     typeof data["created_at"] !== "string" ||
     !isTextOrNull(data["job_id"]) ||
     !isTextOrNull(data["job_state"]) ||
-    !isTextOrNull(data["repository"])
+    !isTextOrNull(data["repository"]) ||
+    !oneOf(GRAPH_STATUSES, graphStatus) ||
+    !isTextOrNull(graphError) ||
+    (availability !== null && !oneOf(AVAILABILITY, availability))
   ) {
     throw invalid();
   }
@@ -357,6 +376,9 @@ function parseAnalysis(data: unknown): Analysis {
     job_state: data["job_state"],
     repository: data["repository"],
     coverage: parseCoverage(data["coverage"]),
+    graph_status: graphStatus,
+    graph_error_code: graphError,
+    availability,
   };
 }
 
@@ -476,6 +498,22 @@ export async function cancelJob(
     acceptStatuses: [200, 202],
   });
   return { accepted: isRecord(data) && data["cancel_requested"] === true, job: parseJob(data) };
+}
+
+/** Queues a rebuild of the run's dependency graph. Uses no quota. */
+export async function retryAnalysisGraph(
+  accessToken: string,
+  analysisId: string,
+  options?: RequestOptions,
+): Promise<void> {
+  const route = path(API_OPERATIONS.retryAnalysisGraph, { analysis_id: analysisId });
+  const data = await apiRequest(route, {
+    ...options,
+    accessToken,
+    method: "POST",
+    acceptStatuses: [202],
+  });
+  if (!isRecord(data) || typeof data["job_id"] !== "string") throw invalid();
 }
 
 function parseEntry(data: unknown): UsageEntry {

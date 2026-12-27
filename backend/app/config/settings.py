@@ -33,6 +33,8 @@ _LOCAL_DB_HOSTS = ("localhost", "127.0.0.1", "::1", "db")
 _ENCRYPTED_SSLMODES = ("require", "verify-ca", "verify-full")
 _REDIS_SCHEMES = ("redis", "rediss")
 _LOCAL_REDIS_HOSTS = ("localhost", "127.0.0.1", "::1", "redis")
+_NEO4J_SCHEMES = ("bolt", "bolt+s", "bolt+ssc", "neo4j", "neo4j+s", "neo4j+ssc")
+_LOCAL_NEO4J_HOSTS = ("localhost", "127.0.0.1", "::1", "neo4j")
 _KEY_PREFIX = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 _APP_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _CLIENT_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
@@ -170,6 +172,21 @@ class Settings(BaseSettings):
     # except on Windows, where a Ctrl+C is only noticed between waits and this is 5 (KI-36).
     worker_idle_wait_seconds: int | None = Field(default=None, ge=1, le=300)
 
+    # --- Phase 8: the graph (ADR-0019) -----------------------------------------------------------
+
+    # Neo4j holds a second, rebuildable copy of a run's structure. Unset (the default, and in
+    # production): no graph is built and results are complete without it. The URL carries no
+    # credentials; the password is a secret of its own.
+    neo4j_uri: str | None = None
+    neo4j_user: str = Field(default="neo4j", min_length=1)
+    neo4j_password: SecretStr | None = None
+    # One run's graph may not be larger than this. Above what the analysis caps can produce.
+    graph_max_nodes: int = Field(default=100_000, ge=100, le=1_000_000)
+    graph_max_edges: int = Field(default=150_000, ge=100, le=2_000_000)
+    graph_query_timeout_seconds: float = Field(default=5.0, ge=0.5, le=60.0)
+    # How often the sweeper may queue another attempt for a graph that failed.
+    graph_max_auto_repairs: int = Field(default=3, ge=0, le=10)
+
     # ADR-0005 clause 16: after this many failures caused by the repository or the request, the
     # same repository is refused for a while.
     failure_cooldown_limit: int = Field(default=3, ge=1, le=100)
@@ -270,6 +287,39 @@ class Settings(BaseSettings):
         if not _KEY_PREFIX.fullmatch(value):
             raise ValueError("redis_key_prefix is lower-case letters, digits, '-' and '_'")
         return value
+
+    @field_validator("neo4j_uri", "neo4j_password", mode="before")
+    @classmethod
+    def _blank_graph_setting_is_unset(cls, value: object) -> object:
+        if isinstance(value, SecretStr):
+            value = value.get_secret_value()
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("neo4j_uri")
+    @classmethod
+    def _check_neo4j_uri(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        parts = urlsplit(value)
+        if parts.scheme not in _NEO4J_SCHEMES or not parts.hostname:
+            raise ValueError("the Neo4j URL looks like bolt://127.0.0.1:17687")
+        if parts.username is not None or parts.password is not None:
+            raise ValueError("give the Neo4j password in CAE_NEO4J_PASSWORD, not in the URL")
+        return value
+
+    @model_validator(mode="after")
+    def _neo4j_is_complete_and_encrypted_when_remote(self) -> Self:
+        # A password alone is allowed: Compose reads it to start the local database.
+        if self.neo4j_uri is None:
+            return self
+        if self.neo4j_password is None:
+            raise ValueError("CAE_NEO4J_URI requires CAE_NEO4J_PASSWORD")
+        parts = urlsplit(self.neo4j_uri)
+        encrypted = parts.scheme.endswith(("+s", "+ssc"))
+        if self.env == "production" and not encrypted and parts.hostname not in _LOCAL_NEO4J_HOSTS:
+            raise ValueError("a remote Neo4j in production needs a neo4j+s:// or bolt+s:// URL")
+        return self
 
     @field_validator("redis_url", mode="before")
     @classmethod

@@ -50,4 +50,10 @@ do $$ begin
     grant select, insert on app.analysis_symbols, app.analysis_imports to cae_worker;
     grant insert on app.source_snippets to cae_worker;
   end if;
+  if exists (select 1 from information_schema.columns where table_schema = 'app'
+             and table_name = 'graph_projections' and column_name = 'auto_repairs') then
+    grant insert on app.jobs, app.graph_projections to cae_worker;
+    grant update (status, node_count, edge_count, error_code, updated_at, auto_repairs,
+      checked_at) on app.graph_projections to cae_worker;
+  end if;
 end $$;

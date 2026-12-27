@@ -358,3 +358,31 @@ Reported by you in the Phase 3 approval message; the builder did not observe or 
 - Smoke, real worker with `CAE_WORKER_IDLE_WAIT_SECONDS=5`, cloning from GitHub: redis 12.5 s, curl 9.8 s, acme.sh 3.8 s, nvm 1.6 s; none failed; one SIGINT stopped the idle worker in 1.2 s. Highest summed RSS 228 MB (not a cgroup figure).
 - Found and fixed during these checks: one-line `class A {};` not recognised as C++; the new excerpt route lacked `@require_account` (it failed closed with a 500); C bitfield macros listed as methods; shell expansions, variable URL passwords and keyword `"token"` values redacted needlessly.
 - **NOT RUN:** the full backend and frontend suites; anything on Windows, including the Ctrl+C fix; Docker; a browser; CI; deployment; migrations `0005` and `0006` on Supabase.
+
+## TE-058 - Phases 7 and 7.5 verification (you, Windows 11, reported 2026-12-27)
+- Snapshot SHA-256 matched; `snapshot.py verify` 327/327. `dev.py setup` installed `tree-sitter-c` 0.24.2 and `tree-sitter-bash` 0.25.1; `dev.py migrate` reached `0006`.
+- Backend `ruff check`, `ruff format --check`, `mypy` (151 files) passed; `pytest` 784 passed, 4 skipped (Windows), 0 failed. Frontend typecheck, lint, format, build passed; `vitest` 77/77 (10 files). `verify_phase0.py` 20/20.
+- `curl/curl` `e31d22f8650c2d7673f1db78aa1f404f8bdbd133`: completed; 4,801 entries, 4,799 analysed; 918 complete / 306 partly parsed; 11,056 declarations; 4,998 imports; 2,000 excerpts (5 redacted); 482 of 999 configuration and document files kept (12 redacted).
+- `acmesh-official/acme.sh` `f5e0d74f8472e1088ee9c9b116da1e1ef609fe75`: completed; 358 entries, 357 analysed; 309 shell files (300 complete / 9 partly); 1,822 functions; 17 unresolved imports; 1,822 excerpts (20 redacted); 46 of 46 documents kept (1 redacted).
+- `redis/redis`: refused for exceeding the 200 MB repository limit, as expected.
+- Ctrl+C (KI-36): idle worker exited at once; mid-parse on `numpy/numpy` exited at once, the run returned to the queue and completed after restart.
+- Docker worker limited to 512 MB: `numpy/numpy` completed, no out-of-memory; peak 224.3 MiB (43.81%).
+- Committed and pushed; CI green; manual Deploy applied `0005` and `0006` to Supabase, deployed API and frontend; live smoke test passed; production submission still off.
+
+## TE-059 - Phase 8 starting state (builder, 2026-12-27, Linux sandbox)
+- `snapshot.py verify`: PASS, 327 of 327. `sha256sum -c` differs for one file only, `backend/tests/test_github_client.py`, which has CRLF endings in the ZIP (the manifest hashes text with LF); its LF form matches.
+- `docs/spec/SPEC_MANIFEST.sha256`: all OK. The attached handoff and the Project Knowledge copies of documents 01 to 09 match the snapshot, ignoring line endings.
+- ZIP SHA-256 as received: `3b7141b155722df1087e01181b466392d36ab7c8502bcf00053b5ef80f0daa60`.
+- Sandbox: PostgreSQL 16 and Redis 7 are installable; no Docker; `dist.neo4j.org` is not reachable and no Neo4j server package was found, so Neo4j cannot run here (SI-17).
+- No application tests run: no code has changed.
+
+## TE-060 - Phase 8 builder checks (builder, 2026-12-27, Linux sandbox: Python 3.12.3, PostgreSQL 16, Redis 7, Node 22.24.0)
+- `ruff check`, `ruff format --check` passed; `mypy` no issues in 167 files.
+- Backend tests covering changed code: 44 of 50 test files, in two batches because of the 5-minute command limit: 432 passed + 15 skipped, and 266 passed + 23 skipped; then `test_github_client.py` 12 passed after its line-ending fix. Test files edited after the batches (lint fixes) were rerun: 101 passed, 38 skipped. **The 38 skips are the real-Neo4j variants.** The first attempt at one batch failed with duplicate-table errors because a command that had just timed out was still migrating the same database; the clean rerun passed.
+- Not run (unchanged code): `test_engine_extraction`, `test_git_client`, `test_inventory`, `test_jwks`, `test_parser_process`, `test_tokens`.
+- The suite collects 878 tests (788 before Phase 8).
+- Frontend: `typecheck`, `lint`, `format:check`, `vitest` 79/79 (10 files), `build` passed.
+- Cypher: all 28 statements passed the syntax and semantic check of `@neo4j-cypher/language-support` 2.0.0-next.6 (used outside the repository); two broken control queries were reported. This is not execution.
+- Real processes: worker on PostgreSQL and Redis with `CAE_NEO4J_URI` pointing at a closed port: the run reached `core_completed`, one quota reservation, the graph job failed after 3 attempts with `GRAPH_UNAVAILABLE`, projection `failed`, no traceback. `app.workers.graph setup` against it exited 1 with its explanation.
+- NOT RUN: any real Neo4j, Docker/Compose, GitHub Actions, Windows, a browser, Aura (KI-56).
+

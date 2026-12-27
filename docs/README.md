@@ -17,6 +17,7 @@
 | `tracking/KNOWN_ISSUES.md` | Known defects and limitations. |
 | `tracking/phase-reports/` | One report per phase in the Document 08 section 11 format. |
 | `MODULE_MAP.md` | Where code lives, the allowed import directions (enforced by a test), request lifecycle. |
+| `setup/PHASE_8_VERIFICATION.md` | How to verify Phase 8 (Neo4j, graph tests, outage, rebuild, deletion). |
 | `setup/PHASE_4_VERIFICATION.md` | How to verify Phase 4 (tests, migration, deploy). |
 | `setup/PHASE_5_VERIFICATION.md` | How to verify Phase 5 (queue, worker, jobs: tests, rehearsals, crash recovery). |
 | `setup/PHASE_3_SETUP.md`, `setup/PHASE_3_VERIFICATION.md` | Provider and database setup, and how to verify Phase 3. |

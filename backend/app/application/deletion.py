@@ -2,7 +2,8 @@
 
 The rows themselves are removed by a worker (Phase 5 onwards), which needs a database privilege the
 API does not have. Deletion never refunds quota. Account deletion (D-046) is designed in the data
-model but not offered yet.
+model but not offered yet. A running analysis blocks deletion; a graph job does not, it is told to
+stop and the cleanup waits for it (ADR-0019).
 """
 
 from collections.abc import Sequence
@@ -14,7 +15,7 @@ from app.application.accounts import Account
 from app.application.errors import ResourceBusyError, ResourceNotFoundError
 from app.application.ownership import ensure_owner
 from app.application.store import store_errors
-from app.persistence import analyses, cleanup
+from app.persistence import analyses, cleanup, graph
 from app.persistence.database import Database
 from app.persistence.models import TARGET_RUN, TARGET_SOURCE
 from app.persistence.users import lock_by_id
@@ -36,6 +37,7 @@ class DeletionService:
                 raise ResourceNotFoundError
             ensure_owner(account, run.owner_id)
             _refuse_if_busy(session, [run.id])
+            graph.request_cancel_of_graph_jobs(session, [run.id])
             analyses.hide_runs(session, [run.id])
             return cleanup.add_intent(
                 session,
@@ -55,6 +57,7 @@ class DeletionService:
             ensure_owner(account, source.owner_id)
             run_ids = analyses.run_ids_of_source(session, source.id)
             _refuse_if_busy(session, run_ids)
+            graph.request_cancel_of_graph_jobs(session, run_ids)
             analyses.hide_runs(session, run_ids)
             analyses.hide_source(session, source.id)
             steps = [("postgres", source.id)]
@@ -75,5 +78,5 @@ def _lock(session: Session, account: Account) -> None:
 
 
 def _refuse_if_busy(session: Session, run_ids: Sequence[UUID]) -> None:
-    if analyses.has_active_job(session, run_ids):
+    if analyses.has_active_job(session, run_ids, analysis_only=True):
         raise ResourceBusyError

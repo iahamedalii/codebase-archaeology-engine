@@ -80,6 +80,19 @@ class RepositoryCooldownError(Exception):
         self.retry_after = max(1, retry_after)
 
 
+class GraphNotAvailableError(Exception):
+    """The graph cannot be read now. ``reason`` and ``graph_status`` are short codes."""
+
+    def __init__(self, reason: str, graph_status: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.graph_status = graph_status
+
+
+class GraphAlreadyBuiltError(Exception):
+    """A rebuild was asked for a graph that is validated and present."""
+
+
 class GitHubNotConfiguredError(Exception):
     pass
 

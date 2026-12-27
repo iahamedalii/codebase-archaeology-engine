@@ -17,7 +17,7 @@ from app.application.ownership import ensure_owner
 from app.application.store import store_errors
 from app.persistence import analyses, jobs
 from app.persistence.database import Database
-from app.persistence.models import TERMINAL_JOB_STATES, AnalysisRun, Job
+from app.persistence.models import JOB_KIND_GRAPH, TERMINAL_JOB_STATES, AnalysisRun, Job
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +46,8 @@ FAILURE_MESSAGES: dict[str, str] = {
     "GIT_NOT_AVAILABLE": "This server cannot copy repositories at the moment. Nothing was charged.",
     "PARSER_NOT_AVAILABLE": "This server cannot analyse code at the moment. Nothing was charged.",
 }
+# A graph job never affects the analysis or its quota, and says so.
+GRAPH_FAILURE_MESSAGE = "The graph could not be built. The analysis itself is not affected."
 DEFAULT_FAILURE_MESSAGE = "The analysis could not be completed."
 
 
@@ -117,7 +119,10 @@ def _status(session: Session, job: Job, run: AnalysisRun) -> JobStatus:
     failure = None
     if job.state == "failed" and job.error_code is not None:
         failure = JobFailure(
-            job.error_code, FAILURE_MESSAGES.get(job.error_code, DEFAULT_FAILURE_MESSAGE)
+            job.error_code,
+            GRAPH_FAILURE_MESSAGE
+            if job.kind == JOB_KIND_GRAPH
+            else FAILURE_MESSAGES.get(job.error_code, DEFAULT_FAILURE_MESSAGE),
         )
     return JobStatus(
         id=job.id,

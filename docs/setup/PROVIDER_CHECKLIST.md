@@ -54,3 +54,14 @@ Keep this in your password manager or private notes, not in the repository: prov
 ## Phase 6
 - [ ] GitHub App (development): `GITHUB_APP_SETUP.md`. Values: `CAE_GITHUB_APP_CLIENT_ID`, `_CLIENT_SECRET`, `_PRIVATE_KEY_BASE64`, `_SLUG`, `_CALLBACK_URL`. No cost.
 - [ ] GitHub App (production), optional.
+
+## Neo4j (Phase 8, checked 2026-12-27)
+
+| Item | Finding | Source |
+|---|---|---|
+| Chosen | Community Edition `neo4j:5.26.35-community`, local Docker and CI; $0, no account | ADR-0019 |
+| Licence | Server GPL-3.0, run unmodified as a separate service and not distributed; driver `neo4j` 6.4.1 Apache-2.0 (brings `pytz`) | PyPI metadata; Neo4j |
+| Support | 5.26 LTS published support to June 2028 | endoflife.date/neo4j |
+| Aura Free (not used) | 200,000 nodes / 400,000 relationships (docs) versus 50,000 / 175,000 (product page); paused after 72 h idle; deleted after 30 days paused | neo4j.com/docs/aura/quotas-and-limits/, neo4j.com/free-graph-database/, neo4j.com/docs/aura/managing-instances/instance-actions |
+| Not verified | The queries against Aura; the image's memory use on your machine | |
+

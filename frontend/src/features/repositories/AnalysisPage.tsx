@@ -2,7 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
-import { cancelJob, deleteAnalysis, getAnalysis, type JobStatus } from "../../lib/api";
+import {
+  cancelJob,
+  deleteAnalysis,
+  getAnalysis,
+  retryAnalysisGraph,
+  type GraphStatus,
+  type JobStatus,
+} from "../../lib/api";
 import { isTerminal } from "../analyses/polling";
 import { useJobStatus } from "../analyses/useJobStatus";
 import { useApiToken } from "../auth/useApiToken";
@@ -29,6 +36,45 @@ const ANALYSIS_WORDS: Record<string, string> = {
     "No file here is in a language that can be parsed (Python, JavaScript, TypeScript, Java, C, C++, Shell). Kept configuration and documents can still be opened.",
   not_available: "Listed, not parsed: this run was made before code analysis existed.",
 };
+
+const GRAPH_WORDS: Record<GraphStatus, string> = {
+  none: "Not built",
+  pending: "Waiting to be built",
+  writing: "Being built",
+  validated: "Built",
+  failed: "Could not be built. The results on this page are not affected.",
+};
+const GRAPH_POLL_MS = 5_000;
+
+const isBuilding = (status: GraphStatus | undefined) =>
+  status === "pending" || status === "writing";
+
+function GraphLine({ analysisId, status }: { analysisId: string; status: GraphStatus }) {
+  const token = useApiToken();
+  const client = useQueryClient();
+  const retry = useMutation({
+    mutationFn: async () => retryAnalysisGraph(await token(), analysisId),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["account"] }),
+  });
+  return (
+    <div className="space-y-2">
+      <p role="status">{GRAPH_WORDS[status]}</p>
+      {status === "failed" && (
+        <button
+          type="button"
+          className={buttonClass}
+          disabled={retry.isPending}
+          onClick={() => {
+            retry.mutate();
+          }}
+        >
+          Retry graph
+        </button>
+      )}
+      {retry.isError && <ErrorLine error={retry.error} />}
+    </div>
+  );
+}
 
 function Progress({ job }: { job: JobStatus }) {
   const token = useApiToken();
@@ -135,6 +181,9 @@ export function AnalysisPage() {
   const run = useQuery({
     queryKey: ["account", userId, "analysis", analysisId],
     queryFn: async ({ signal }) => getAnalysis(await token(), analysisId, { signal }),
+    // The graph is built after the results: ask again until it is settled.
+    refetchInterval: (query) =>
+      isBuilding(query.state.data?.graph_status) ? GRAPH_POLL_MS : false,
   });
   const job = useJobStatus(run.data?.job_id ?? null);
   const jobState = job.data?.state;
@@ -167,6 +216,14 @@ export function AnalysisPage() {
             <dd className="break-all font-mono">{data.resolved_commit ?? "Not known yet"}</dd>
             <dt className="text-ink-secondary">Submitted</dt>
             <dd>{new Date(data.created_at).toLocaleString()}</dd>
+            {data.status === "core_completed" && (
+              <>
+                <dt className="text-ink-secondary">Dependency graph</dt>
+                <dd>
+                  <GraphLine analysisId={data.id} status={data.graph_status} />
+                </dd>
+              </>
+            )}
           </dl>
           {job.data && <Progress job={job.data} />}
           {job.isError && <ErrorLine error={job.error} />}

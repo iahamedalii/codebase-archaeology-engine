@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -25,6 +26,7 @@ from app.application.job_lifecycle import JobLifecycle, JobPolicy
 from app.application.quota import QuotaPolicy, QuotaService
 from app.config import Settings
 from app.integrations import redis_queue
+from app.integrations.neo4j_graph import Neo4jGraphStore
 from app.persistence import Database
 from identity_provider import LocalIdentityProvider, running_identity_provider
 
@@ -289,3 +291,36 @@ def redis_connection(test_redis_url: str) -> Iterator[Redis]:
     yield connection
     connection.flushdb()
     connection.close()
+
+
+# --- Phase 8: the graph --------------------------------------------------------------------------
+
+NEO4J_VARIABLE = "CAE_TEST_NEO4J_URI"
+
+
+@pytest.fixture(scope="session")
+def neo4j_store() -> Iterator[Neo4jGraphStore]:
+    """A real Neo4j. Tests only ever touch runs with fresh random ids, and remove them."""
+    uri = os.environ.get(NEO4J_VARIABLE)
+    password = os.environ.get("CAE_TEST_NEO4J_PASSWORD")
+    if not uri or not password:
+        message = f"graph tests need {NEO4J_VARIABLE} and CAE_TEST_NEO4J_PASSWORD"
+        if os.environ.get("CAE_REQUIRE_GRAPH_TESTS") == "1":
+            pytest.fail(message)
+        pytest.skip(message)
+    if make_url(uri).host not in ("localhost", "127.0.0.1", "::1"):
+        pytest.fail(f"{NEO4J_VARIABLE} must be a local database")
+    store = Neo4jGraphStore(uri, "neo4j", password)
+    store.ensure_schema()
+    yield store
+    store.close()
+
+
+@pytest.fixture(params=["memory", "neo4j"])
+def graph_store(request: pytest.FixtureRequest) -> Any:
+    """Both implementations: the double everywhere, the real one where it is configured."""
+    if request.param == "memory":
+        from graph_support import MemoryGraphStore
+
+        return MemoryGraphStore()
+    return request.getfixturevalue("neo4j_store")

@@ -22,7 +22,7 @@ def _load(name: str) -> ModuleType:
 def dev(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     module = _load("dev")
     monkeypatch.setattr(module, "ENV_FILE", tmp_path / ".env")
-    for name in ("CAE_DATABASE_URL", "CAE_REDIS_URL"):
+    for name in ("CAE_DATABASE_URL", "CAE_REDIS_URL", "CAE_NEO4J_URI", "CAE_NEO4J_PASSWORD"):
         monkeypatch.delenv(name, raising=False)
     return module
 
@@ -71,3 +71,24 @@ def test_the_snapshot_leaves_out_editor_extension_files() -> None:
     assert snapshot.excluded(Path(".github/modernize/.runtime/agent-hooks/telemetrySender.path"))
     assert not snapshot.excluded(Path(".github/workflows/ci.yml"))
     assert not snapshot.excluded(Path("backend/app/version.py"))
+
+
+def test_graph_tests_use_the_neo4j_port_from_your_settings(dev: ModuleType) -> None:
+    assert dev.test_neo4j_uri() == "bolt://127.0.0.1:17687"
+    assert dev.LOCAL_NEO4J_PORT < 49_152  # below the range Windows reserves from
+    dev.ENV_FILE.write_text("CAE_NEO4J_URI=bolt://127.0.0.1:17999\n")
+    assert dev.test_neo4j_uri() == "bolt://127.0.0.1:17999"
+
+
+def test_the_graph_command_asks_for_settings_before_starting_anything(
+    dev: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started: list[object] = []
+    monkeypatch.setattr(dev, "require_venv", lambda: "python")
+    monkeypatch.setattr(dev, "_start_service", lambda *a: started.append(a))
+    dev.ENV_FILE.write_text("CAE_NEO4J_URI=bolt://127.0.0.1:17687\n")  # no password
+
+    with pytest.raises(SystemExit, match="CAE_NEO4J_PASSWORD"):
+        dev.graph()
+
+    assert started == []

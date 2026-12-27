@@ -51,7 +51,10 @@ CORE_CANCELLED = "cancelled"
 CORE_STATUSES = (CORE_PENDING, CORE_RUNNING, CORE_COMPLETED, CORE_FAILED, CORE_CANCELLED)
 
 JOB_KIND_ANALYSIS = "analysis"
-JOB_KINDS = (JOB_KIND_ANALYSIS, "graph_repair")
+# Builds or rebuilds a run's graph (ADR-0019). The name dates from ADR-0004; it covers the first
+# build too. It never changes the run's own status or its quota.
+JOB_KIND_GRAPH = "graph_repair"
+JOB_KINDS = (JOB_KIND_ANALYSIS, JOB_KIND_GRAPH)
 JOB_QUEUED = "queued"
 ACTIVE_JOB_STATES = (JOB_QUEUED, "running", "cancel_requested")
 TERMINAL_JOB_STATES = ("cancelled", "completed", "failed")
@@ -430,6 +433,7 @@ class GraphProjection(Base):
             name="validated_has_counts",
         ),
         CheckConstraint("status <> 'failed' or error_code is not null", name="failed_has_code"),
+        CheckConstraint("auto_repairs >= 0", name="auto_repairs"),
     )
 
     id: Mapped[UUID] = _uuid_pk()
@@ -441,6 +445,10 @@ class GraphProjection(Base):
     node_count: Mapped[int | None] = mapped_column(Integer)
     edge_count: Mapped[int | None] = mapped_column(Integer)
     error_code: Mapped[str | None] = mapped_column(String(64))
+    # Repairs the sweeper has queued since the graph was last validated (ADR-0019).
+    auto_repairs: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    # When a validated graph was last confirmed to still be in Neo4j.
+    checked_at: Mapped[datetime | None] = _timestamp()
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = _created_at()
 

@@ -5,6 +5,10 @@ each ending is one transaction that also settles the run's status and the quota.
 always account, then run, then job, then attempt, so settling never deadlocks with a submission or
 a deletion.
 
+A graph job (ADR-0019) shares the machinery (claim, lease, retry, recovery) and nothing else: its
+ending settles the run's graph record, never the run's status or the quota. When an analysis job
+succeeds, the graph job is queued in the same transaction.
+
 State machine (``queued`` is also where a retry waits for its delay):
 
     queued -> running -> completed
@@ -24,6 +28,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.analysis.graph import PROJECTION_VERSION
 from app.application.job_errors import (
     LeaseLostError,
     PermanentJobError,
@@ -32,7 +37,7 @@ from app.application.job_errors import (
 from app.application.parsing import AnalysisRows, excerpt_coverage
 from app.application.quota import QuotaService
 from app.persistence import files as file_rows
-from app.persistence import jobs, results
+from app.persistence import graph, jobs, results
 from app.persistence.database import Database
 from app.persistence.models import (
     CORE_CANCELLED,
@@ -41,6 +46,7 @@ from app.persistence.models import (
     ERROR_JOB_TIMEOUT,
     ERROR_WORKER_LOST,
     ERROR_WORKER_SHUTDOWN,
+    JOB_KIND_GRAPH,
     JOB_STAGES,
     REASON_CANCELLED_BEFORE_PARSING,
     REASON_FAILED_BEFORE_PARSING,
@@ -52,6 +58,8 @@ logger = logging.getLogger(__name__)
 
 INTERNAL_ERROR_CODE = "INTERNAL_ERROR"
 STAGE_PARSING = "parsing"
+STAGE_GRAPH = "graph_projection"
+GRAPH_CANCELLED = "GRAPH_CANCELLED"
 
 
 @dataclass(frozen=True)
@@ -108,11 +116,14 @@ class JobLifecycle:
         policy: JobPolicy,
         *,
         rng: random.Random | None = None,
+        project_graphs: bool = False,
     ) -> None:
         self._database = database
         self._quota = quota
         self._policy = policy
         self._rng = rng or random.Random()  # noqa: S311 - retry jitter, not security
+        # True when a graph database is configured: a finished analysis then queues its graph.
+        self._project_graphs = project_graphs
 
     # --- the worker's side ------------------------------------------------------------------
 
@@ -122,7 +133,15 @@ class JobLifecycle:
             row = jobs.claim_job(session, job_id)
             if row is None:
                 return None
-            owner_id = jobs.start_run(session, row.run_id)
+            if row.kind == JOB_KIND_GRAPH:
+                owner_id = graph.projectable_owner(session, row.run_id)
+                if owner_id is None:
+                    # Deleted since it was queued: nothing to build, and nothing to redeliver.
+                    jobs.finish_job(session, row.id, state="cancelled", error_code=None)
+                    return None
+                jobs.set_stage(session, row.id, STAGE_GRAPH)
+            else:
+                owner_id = jobs.start_run(session, row.run_id)
             if owner_id is None:
                 # The run cannot run (it is over or gone). Leave the job as it was.
                 session.rollback()
@@ -206,9 +225,35 @@ class JobLifecycle:
                     session, source_id, visibility=visibility, provider_repo_id=provider_repo_id
                 )
 
+    def start_projection(self, claim: ClaimedJob) -> None:
+        with self._database.transaction() as session:
+            if not jobs.renew_lease(session, claim.attempt_id, self._policy.lease):
+                raise LeaseLostError
+            graph.set_projection(session, claim.run_id, PROJECTION_VERSION, status=graph.WRITING)
+
+    def finish_projection(self, claim: ClaimedJob, nodes: int, edges: int) -> None:
+        """Only the holder of the attempt may call a graph validated."""
+        with self._database.transaction() as session:
+            if not jobs.renew_lease(session, claim.attempt_id, self._policy.lease):
+                raise LeaseLostError
+            graph.set_projection(
+                session,
+                claim.run_id,
+                PROJECTION_VERSION,
+                status=graph.VALIDATED,
+                node_count=nodes,
+                edge_count=edges,
+                reset_repairs=True,
+            )
+
     def succeed(self, claim: ClaimedJob) -> None:
         with self._database.transaction() as session:
             lock_by_id(session, claim.owner_id)
+            if claim.kind == JOB_KIND_GRAPH:
+                self._close(session, claim, outcome="succeeded", code=None)
+                if not jobs.finish_job(session, claim.job_id, state="completed", error_code=None):
+                    raise LeaseLostError
+                return
             if not jobs.has_commit(session, claim.run_id):
                 # A run is only complete when it says which commit it analysed.
                 raise PermanentJobError("NO_COMMIT_RECORDED", user_caused=False)
@@ -216,6 +261,16 @@ class JobLifecycle:
             if not jobs.finish_job(session, claim.job_id, state="completed", error_code=None):
                 raise LeaseLostError
             jobs.set_run_status(session, claim.run_id, CORE_COMPLETED, completed=True)
+            if self._project_graphs:
+                graph.set_projection(
+                    session, claim.run_id, PROJECTION_VERSION, status=graph.PENDING
+                )
+                graph.add_graph_job(
+                    session,
+                    claim.run_id,
+                    max_attempts=claim.max_attempts,
+                    correlation_id=claim.correlation_id,
+                )
 
     def acknowledge_cancel(self, claim: ClaimedJob) -> None:
         with self._database.transaction() as session:
@@ -313,6 +368,17 @@ class JobLifecycle:
         )
         if not ended:
             raise LeaseLostError
+        if self._is_graph_job(session, job_id):
+            record = graph.find_projection(session, run_id, PROJECTION_VERSION)
+            if record is None or record.status != graph.VALIDATED:
+                graph.set_projection(
+                    session,
+                    run_id,
+                    PROJECTION_VERSION,
+                    status=graph.FAILED,
+                    error_code=GRAPH_CANCELLED,
+                )
+            return
         jobs.set_run_status(session, run_id, CORE_CANCELLED)
         if not jobs.parsing_started(session, run_id):
             self._quota.refund_within(session, run_id, REASON_CANCELLED_BEFORE_PARSING)
@@ -332,9 +398,22 @@ class JobLifecycle:
             if not jobs.requeue_job(session, job_id, delay=delay, error_code=failure.code):
                 raise LeaseLostError
             jobs.add_outbox(session, job_id, delay=delay)
+            if self._is_graph_job(session, job_id):
+                graph.set_projection(
+                    session,
+                    run_id,
+                    PROJECTION_VERSION,
+                    status=graph.PENDING,
+                    error_code=failure.code,
+                )
             return
         if not jobs.finish_job(session, job_id, state="failed", error_code=failure.code):
             raise LeaseLostError
+        if self._is_graph_job(session, job_id):
+            graph.set_projection(
+                session, run_id, PROJECTION_VERSION, status=graph.FAILED, error_code=failure.code
+            )
+            return
         jobs.set_run_status(session, run_id, CORE_FAILED)
         reason = self._refund_reason(session, run_id, failure)
         if reason is not None:
@@ -346,6 +425,10 @@ class JobLifecycle:
         if jobs.parsing_started(session, run_id):
             return None  # the platform did real work: the failure stays charged
         return REASON_FAILED_BEFORE_PARSING
+
+    def _is_graph_job(self, session: Session, job_id: UUID) -> bool:
+        job = jobs.find_job(session, job_id)
+        return job is not None and job.kind == JOB_KIND_GRAPH
 
     def _max_attempts(self, session: Session, job_id: UUID) -> int:
         job = jobs.find_job(session, job_id)

@@ -35,6 +35,9 @@ const analysis = {
   job_id: null,
   job_state: null,
   repository: "octo/demo",
+  graph_status: "validated",
+  graph_error_code: null,
+  availability: "complete",
   coverage: {
     files: {
       total: 3,
@@ -273,5 +276,47 @@ describe("repositories page", () => {
     renderApp("/privacy", new TestAuthGateway());
 
     expect(await screen.findByRole("heading", { name: "What is stored" })).toBeInTheDocument();
+  });
+});
+
+describe("dependency graph status", () => {
+  const failed = {
+    ...analysis,
+    graph_status: "failed",
+    graph_error_code: "GRAPH_UNAVAILABLE",
+    availability: "degraded",
+  };
+  const files = () => jsonResponse({ items: [], next_cursor: null });
+
+  it("says a failed graph leaves the results alone and queues a retry", async () => {
+    let current: Record<string, unknown> = failed;
+    stubApi({
+      [`/analyses/${ID}/graph/retry`]: () => {
+        current = { ...failed, graph_status: "pending", graph_error_code: null };
+        return jsonResponse({ accepted: true, job_id: ID, status_url: "/x" }, 202);
+      },
+      [`/analyses/${ID}`]: () => jsonResponse(current),
+      "/files?limit=100": files,
+    });
+    const user = userEvent.setup();
+    renderApp(`/analyses/${ID}`, signedIn());
+
+    expect(await screen.findByText(/results on this page are not affected/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry graph" }));
+
+    expect(await screen.findByText("Waiting to be built")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry graph" })).not.toBeInTheDocument();
+  });
+
+  it("offers no retry for a built graph, and treats an older API's answer as not built", async () => {
+    const older: Record<string, unknown> = { ...analysis };
+    delete older["graph_status"];
+    delete older["graph_error_code"];
+    delete older["availability"];
+    stubApi({ [`/analyses/${ID}`]: () => jsonResponse(older), "/files?limit=100": files });
+    renderApp(`/analyses/${ID}`, signedIn());
+
+    expect(await screen.findByText("Not built")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry graph" })).not.toBeInTheDocument();
   });
 });

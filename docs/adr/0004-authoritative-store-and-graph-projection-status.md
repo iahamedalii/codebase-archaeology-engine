@@ -3,6 +3,7 @@
 - **Status:** Accepted - approved by the user on 2026-12-01 (D-011)
 - **Date:** 2026-12-01
 - **Phase:** decided in 0; implemented in 4, 5, 8, 9
+- **Amended:** 2026-12-27 by ADR-0019 (D-063): the analysis job no longer waits for the projection outcome; see "Meaning of completed".
 - **Approval:** approved by user (D-011)
 - **Related:** SI-06; AM-02; FR-02, FR-18, NFR-03, AC-04; Doc 02 sections 8.4, 9.4; Doc 03 sections 10, 11.5, 13; Doc 04 section 9; Doc 05 section 7
 
@@ -32,7 +33,7 @@ PostgreSQL and Neo4j cannot share a transaction. The specification asks for an e
 - **Schema:** graph status and error fields per analysis and projection version (Phase 4).
 - **Worker:** a distinct repair job type (Phase 5/8) that is safe to run repeatedly.
 - **API and UI:** `core_status`, `graph_status` and `availability` exposed; UI states for degraded and retryable (Doc 05 section 7); Phase 9.
-- **Meaning of "completed":** the job is `completed` when the worker pipeline has finished, including a recorded projection outcome; user-facing completeness is the availability field. The acceptance criterion AC-04 ("results persisted and queryable") concerns core results.
+- **Meaning of "completed"** (amended by ADR-0019): the analysis job is `completed` when core results are stored and the graph job is queued; the graph job records the projection outcome. User-facing completeness is the availability field. The acceptance criterion AC-04 ("results persisted and queryable") concerns core results.
 - **Tests required:** Neo4j down during projection; retry after recovery; stale `writing` state; invariant mismatch; repair without re-parse; degraded API behavior; findings still available when the graph is down.
 - **Capacity:** graph budgets per analysis (SI-14) feed the same status model (a projection that exceeds the budget ends `failed` with a clear reason).
 

@@ -8,6 +8,7 @@
   python scripts/dev.py db       Start the local PostgreSQL (Docker Compose, port 54329 by default).
   python scripts/dev.py migrate  Apply database migrations to the database in your .env.
   python scripts/dev.py redis    Start the local Redis (Docker Compose, port 16379 by default).
+  python scripts/dev.py graph    Start the local Neo4j (port 17687) and create its constraints.
   python scripts/dev.py worker   Run the background worker on this machine (needs db and redis).
   python scripts/dev.py worker-docker  Run the worker in Docker (Linux: real process isolation).
   python scripts/dev.py rehearse [--outcome ...]  Submit a development-only rehearsal job and
@@ -16,8 +17,9 @@
 
 Run `setup` once; use `api` and `web` in two terminals. Nothing here needs bash.
 
-CAE_DATABASE_URL and CAE_REDIS_URL (in your shell or in .env) choose where the services are. For
-one on this machine, `db` and `redis` publish the container on that URL's port.
+CAE_DATABASE_URL, CAE_REDIS_URL and CAE_NEO4J_URI (in your shell or in .env) choose where the
+services are. For one on this machine, `db`, `redis` and `graph` publish on that URL's port. The
+graph is optional: without CAE_NEO4J_URI analyses complete and no graph is built.
 """
 
 import argparse
@@ -40,6 +42,7 @@ NODE_OK_MAJORS = {22: (22, 13), 24: (24, 0)}  # major -> minimum (major, minor)
 LOCAL_DB_PORT = 54329
 # Below 49152: Windows (Hyper-V, WinNAT) can reserve ports in the range above it (KI-44).
 LOCAL_REDIS_PORT = 16379
+LOCAL_NEO4J_PORT = 17687
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 ENV_FILE = ROOT / ".env"
 
@@ -87,6 +90,12 @@ def test_redis_url() -> str:
     # Database 15 is the tests': they empty it. Development uses database 0.
     port = local_port("CAE_REDIS_URL", LOCAL_REDIS_PORT) or LOCAL_REDIS_PORT
     return f"redis://127.0.0.1:{port}/15"
+
+
+def test_neo4j_uri() -> str:
+    # Graph tests add and remove only their own runs, so the development database is safe to use.
+    port = local_port("CAE_NEO4J_URI", LOCAL_NEO4J_PORT) or LOCAL_NEO4J_PORT
+    return f"bolt://127.0.0.1:{port}"
 
 
 def venv_python() -> Path:
@@ -192,6 +201,18 @@ def redis() -> None:
     _start_service("redis", "CAE_REDIS_URL", LOCAL_REDIS_PORT, "CAE_LOCAL_REDIS_PORT")
 
 
+def graph() -> None:
+    py = require_venv()
+    if not setting("CAE_NEO4J_URI") or len(setting("CAE_NEO4J_PASSWORD")) < 8:
+        sys.exit(
+            "Add these to .env first (the password is yours to choose, at least 8 characters):\n"
+            f"  CAE_NEO4J_URI=bolt://127.0.0.1:{LOCAL_NEO4J_PORT}\n"
+            "  CAE_NEO4J_PASSWORD=..."
+        )
+    _start_service("neo4j", "CAE_NEO4J_URI", LOCAL_NEO4J_PORT, "CAE_LOCAL_NEO4J_PORT")
+    run([py, "-m", "app.workers.graph", "setup"], BACKEND, _local_service_env())
+
+
 def _local_service_env() -> dict[str, str]:
     """Defaults that point a development process at the Compose services, unless .env says more."""
     env = {"CAE_ENV": "development", "CAE_LOG_FORMAT": "console"}
@@ -243,6 +264,13 @@ def worker() -> None:
     port = local_port("CAE_REDIS_URL", LOCAL_REDIS_PORT)
     if port is not None and not local_port_is_up(port):
         sys.exit(f"Redis is not answering on port {port}. Start it: python scripts/dev.py redis")
+    if setting("CAE_NEO4J_URI"):
+        port = local_port("CAE_NEO4J_URI", LOCAL_NEO4J_PORT)
+        if port is not None and not local_port_is_up(port):
+            print(
+                f"NOTE: Neo4j is not answering on port {port}. Analyses will complete; graphs are "
+                "built once it is up (python scripts/dev.py graph)."
+            )
     command = [py, "-m", "app.workers"]
     if sys.platform == "win32":
         _run_stoppable(command, BACKEND, _local_service_env())
@@ -292,6 +320,15 @@ def check() -> None:
             print(f"Queue tests will use the local Redis on port {port} (database 15).")
         else:
             print("WARNING: queue tests will be SKIPPED. Run `python scripts/dev.py redis` first.")
+    if not os.environ.get("CAE_TEST_NEO4J_URI"):
+        uri = test_neo4j_uri()
+        password = setting("CAE_NEO4J_PASSWORD")
+        if password and local_port_is_up(urlsplit(uri).port or LOCAL_NEO4J_PORT):
+            os.environ["CAE_TEST_NEO4J_URI"] = uri
+            os.environ["CAE_TEST_NEO4J_PASSWORD"] = password
+            print(f"Graph tests will use the local Neo4j at {uri}.")
+        else:
+            print("WARNING: graph tests will be SKIPPED. Run `python scripts/dev.py graph` first.")
     run([py, "-m", "ruff", "check", "."], BACKEND)
     run([py, "-m", "ruff", "format", "--check", "."], BACKEND)
     run([py, "-m", "mypy"], BACKEND)
@@ -306,7 +343,7 @@ def main() -> None:
     parser.add_argument(
         "command",
         choices=[
-            "doctor", "setup", "api", "web", "db", "redis", "migrate",
+            "doctor", "setup", "api", "web", "db", "redis", "graph", "migrate",
             "worker", "worker-docker", "rehearse", "check",
         ],
     )
@@ -320,7 +357,7 @@ def main() -> None:
     if extra:
         parser.error(f"unrecognized arguments: {' '.join(extra)}")
     commands = {"setup": setup, "api": api, "web": web, "check": check}
-    commands |= {"db": db, "redis": redis, "migrate": migrate}
+    commands |= {"db": db, "redis": redis, "graph": graph, "migrate": migrate}
     commands |= {"worker": worker, "worker-docker": worker_docker}
     commands[command]()
 

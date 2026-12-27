@@ -1,7 +1,7 @@
 # Local services. `db` is a real PostgreSQL and `redis` a real Redis, for development and tests;
 # `api` is a check of the API image, and `worker` runs the same image as the background worker
-# (profile "worker": it starts only when asked). The frontend runs natively (see README), not in
-# Compose. Neo4j arrives with the phase that needs it.
+# (profile "worker": it starts only when asked). `neo4j` holds the dependency graph (profile
+# "graph": `python scripts/dev.py graph`). The frontend runs natively (see README), not in Compose.
 services:
   db:
     image: postgres:17-alpine
@@ -37,6 +37,30 @@ services:
       timeout: 3s
       retries: 20
 
+  neo4j:
+    profiles: ["graph"]
+    # Community Edition (GPL-3.0), run unmodified as a separate service (ADR-0019).
+    image: neo4j:5.26.35-community
+    environment:
+      # Only read when the data volume is first created.
+      NEO4J_AUTH: neo4j/${CAE_NEO4J_PASSWORD:-cae-local-only}
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+      NEO4J_dbms_usage__report_enabled: "false"
+    ports:
+      # This machine only. 17687 is Bolt (the application), 17474 the Neo4j Browser.
+      - "127.0.0.1:${CAE_LOCAL_NEO4J_PORT:-17687}:7687"
+      - "127.0.0.1:${CAE_LOCAL_NEO4J_HTTP_PORT:-17474}:7474"
+    volumes:
+      - cae-neo4j:/data
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:7474"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
   worker:
     profiles: ["worker"]
     build:
@@ -51,6 +75,8 @@ services:
       CAE_SERVICE_NAME: cae-worker
       CAE_DATABASE_URL: postgresql://cae:cae-local-only@db:5432/cae
       CAE_REDIS_URL: redis://redis:6379/0
+      # The graph, only if .env configures one; inside Compose it is reached by service name.
+      CAE_NEO4J_URI: ${CAE_NEO4J_URI:+bolt://neo4j:7687}
     # The image's health check is an HTTP request; a worker serves none.
     healthcheck:
       disable: true
@@ -79,9 +105,11 @@ services:
       # CAE_SUPABASE_URL in .env; without it /users/me answers "not configured".
       CAE_ENV: development
       CAE_DATABASE_URL: postgresql://cae:cae-local-only@db:5432/cae
+      CAE_NEO4J_URI: ${CAE_NEO4J_URI:+bolt://neo4j:7687}
     depends_on:
       db:
         condition: service_healthy
 
 volumes:
   cae-db:
+  cae-neo4j:

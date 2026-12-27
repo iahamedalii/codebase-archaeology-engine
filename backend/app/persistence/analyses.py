@@ -12,6 +12,7 @@ from app.persistence.models import (
     CORE_COMPLETED,
     CORE_PENDING,
     CORE_RUNNING,
+    JOB_KIND_ANALYSIS,
     AnalysisRun,
     Job,
     RepositorySource,
@@ -98,11 +99,15 @@ def run_ids_of_source(session: Session, source_id: UUID) -> Sequence[UUID]:
     return session.scalars(query).all()
 
 
-def has_active_job(session: Session, run_ids: Sequence[UUID]) -> bool:
+def has_active_job(
+    session: Session, run_ids: Sequence[UUID], *, analysis_only: bool = False
+) -> bool:
     if not run_ids:
         return False
-    query = select(Job.id).where(Job.run_id.in_(run_ids), Job.state.in_(ACTIVE_JOB_STATES)).limit(1)
-    return session.scalar(query) is not None
+    query = select(Job.id).where(Job.run_id.in_(run_ids), Job.state.in_(ACTIVE_JOB_STATES))
+    if analysis_only:
+        query = query.where(Job.kind == JOB_KIND_ANALYSIS)
+    return session.scalar(query.limit(1)) is not None
 
 
 def hide_runs(session: Session, run_ids: Sequence[UUID]) -> None:

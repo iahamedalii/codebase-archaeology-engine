@@ -32,6 +32,8 @@ markupsafe==3.0.4
     #   jinja2
     #   mako
     #   werkzeug
+neo4j==6.4.1
+    # via -r backend/requirements.in
 psycopg==3.3.9
     # via -r backend/requirements.in
 psycopg-binary==3.3.9 ; implementation_name != 'pypy'
@@ -52,6 +54,8 @@ python-dateutil==4.0.0
     # via croniter
 python-dotenv==1.2.4
     # via pydantic-settings
+pytz==2026.6
+    # via neo4j
 redis==8.2.1
     # via
     #   -r backend/requirements.in

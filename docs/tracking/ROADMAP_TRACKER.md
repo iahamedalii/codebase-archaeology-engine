@@ -1,8 +1,8 @@
 # Roadmap tracker
 
-Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-17 (Phase 4 approved; Phase 5 implemented; round-1 fixes delivered, awaiting re-verification).
+Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Roadmap_Audit_Addendum.md`. Status vocabulary: `../CONVENTIONS.md`. Last updated: 2026-12-27 (Phase 8 implemented, awaiting verification).
 
-**Current phase: 6 (repository acquisition), implemented, awaiting your verification.** Phases 0 to 5 are approved.
+**Current phase: 8 (persisted analysis and graph projection), implemented, awaiting your verification.** Phases 0 to 7.5 are approved.
 
 | Phase | Name | Status |
 |---|---|---|
@@ -12,9 +12,9 @@ Source: `spec/06_Implementation_Roadmap_and_Acceptance_Gates.md` and `spec/06_Ro
 | 3 | Authentication and account boundary | APPROVED (2026-12-12, D-045) |
 | 4 | PostgreSQL data foundations | APPROVED (2026-12-15, D-049) |
 | 5 | Background jobs and worker lifecycle | APPROVED (2026-12-22, D-057) |
-| 6 | Repository acquisition | AWAITING VERIFICATION |
-| 7 | Analysis engine foundations | NOT STARTED |
-| 8 | Persisted analysis and graph projection | NOT STARTED |
+| 6 | Repository acquisition | APPROVED (2026-12-24, D-059) |
+| 7 | Analysis engine foundations (with 7.5) | APPROVED (2026-12-27, D-062) |
+| 8 | Persisted analysis and graph projection | AWAITING VERIFICATION |
 | 9 | Core workspace UI | NOT STARTED |
 | 10 | Graph, search and navigation | NOT STARTED |
 | 11 | Findings, architecture and history | NOT STARTED |
@@ -166,19 +166,29 @@ Phase-order interpretation notes (not changes): see SI-04 (Phase 3 needs a minim
 **Decisions:** P-010, P-011, P-013 (SI-05, SI-08, SI-12). **Needs from the user:** GitHub App creation (guided).
 
 ## Phase 7 - Analysis engine foundations
-**Status: verified locally by you on 2026-12-25 (TE-055), approval held for Phase 7.5** (D-059, D-060). Report: `phase-reports/PHASE_7_REPORT.md`; verification: `../setup/PHASE_7_VERIFICATION.md`.
+**Status: APPROVED 2026-12-27 (D-062, TE-055, TE-058).** Report: `phase-reports/PHASE_7_REPORT.md`; verification: `../setup/PHASE_7_VERIFICATION.md`.
 **Scope:** parser verification (Tree-sitter candidate), adapters for the five languages, shared IR, file/module/symbol/import extraction, parse-error and coverage handling, fixtures.
 **Gate:** fixtures for symbols/imports/errors/unsupported syntax/coverage pass; support levels documented honestly.
 **Approved decisions to honor:** ADR-0003 snippet selection rules and secret redaction are defined here; they cannot be added later without re-analysis.
 
 ## Phase 7.5 - C, Shell, document excerpts (D-061)
-**Status: IMPLEMENTED 2026-12-25, awaiting your verification.** Report: `phase-reports/PHASE_7_5_REPORT.md`; verification: `../setup/PHASE_7_5_VERIFICATION.md`. Phases 7 and 7.5 are approved and deployed together.
+**Status: APPROVED 2026-12-27 (D-062, TE-058).** Report: `phase-reports/PHASE_7_5_REPORT.md`; verification: `../setup/PHASE_7_5_VERIFICATION.md`. Phases 7 and 7.5 are approved and deployed together.
 
 ## Phase 8 - Persisted analysis and graph projection
 **Scope:** persist results in PostgreSQL; Neo4j constraints and analysis-scoped projection; projection state, idempotent writes, validation, repair, deletion; bounded graph API.
 **Gate:** projection validates, retry does not duplicate, graph failure preserves PostgreSQL results, rebuild works, deletion removes projection.
 **Approved decisions to honor:** ADR-0004 status model and repair; ADR-0006 Neo4j namespace cleanup; D-016 graph budgets and capacity handling.
 **Needs from the user:** Neo4j instance (Aura or local) - this sandbox cannot run Neo4j (SI-17). **Watch:** SI-14, SI-05.
+**Status: IMPLEMENTED 2026-12-27, awaiting your verification** (D-063, ADR-0019, TE-060). Report: `phase-reports/PHASE_8_REPORT.md`.
+
+| Gate item | Evidence | State |
+|---|---|---|
+| Projection validates | `test_graph_jobs.py` | Double: passed. Real Neo4j: NOT RUN |
+| A retry does not duplicate | `test_graph_jobs.py`, `test_graph_store_contract.py` | Double: passed. Real Neo4j: NOT RUN |
+| A graph failure keeps PostgreSQL results | unreachable-server test (real adapter), worker smoke run | Passed |
+| The graph can be rebuilt | sweeper tests | Double: passed. Real Neo4j: NOT RUN |
+| Deleting a run removes its projection | deletion tests | Double: passed. Real Neo4j: NOT RUN |
+| Bounded graph API | `test_api_graph.py` | Double: passed. Real Neo4j: NOT RUN |
 
 ## Phase 9 - Core workspace UI
 **Scope:** overview, structure, file detail, coverage, saved runs, job status/cancel/failed/partial states, typed API client, TanStack Query polling, Design Constitution.

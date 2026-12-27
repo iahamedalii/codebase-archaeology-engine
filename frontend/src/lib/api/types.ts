@@ -1,5 +1,5 @@
 /**
- * Hand-written mirror of backend/openapi/openapi.json (Phases 1 to 7). `operations.test.ts` fails if the
+ * Hand-written mirror of backend/openapi/openapi.json (Phases 1 to 8). `operations.test.ts` fails if the
  * set of operations here drifts from the contract. A generator (e.g. openapi-typescript) is deferred:
  * its current release requires TypeScript 5, while this project pins TypeScript 6 (see ADR-0008).
  */
@@ -68,6 +68,9 @@ export interface JobStatus {
 
 export type AnalysisStatus = "pending" | "running" | "core_completed" | "core_failed" | "cancelled";
 
+/** Where a run's dependency graph stands. The graph is a second copy; results never wait for it. */
+export type GraphStatus = "none" | "pending" | "writing" | "validated" | "failed";
+
 export interface Analysis {
   id: string;
   repository_source_id: string;
@@ -83,6 +86,10 @@ export interface Analysis {
   repository: string | null;
   /** What the run looked at and left out. Null until the inventory is stored. */
   coverage: Coverage | null;
+  graph_status: GraphStatus;
+  graph_error_code: string | null;
+  /** "degraded": results without a validated graph. Null until finished, and when cancelled. */
+  availability: "complete" | "degraded" | "failed" | null;
 }
 
 export interface Coverage {

@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 from pydantic import ValidationError
 
@@ -103,3 +105,44 @@ def test_build_commit_must_be_a_hex_hash(commit: str) -> None:
 def test_build_commit_is_normalised_and_blank_means_unset() -> None:
     assert Settings(_env_file=None, build_commit=" ABCDEF1 ").build_commit == "abcdef1"
     assert Settings(_env_file=None, build_commit="").build_commit is None
+
+
+# --- Phase 8: the graph database ------------------------------------------------------------------
+
+
+def _graph_settings(**values: Any) -> Settings:
+    return Settings(_env_file=None, env="test", **values)
+
+
+def test_no_graph_database_is_the_default_and_blank_means_unset() -> None:
+    assert _graph_settings().neo4j_uri is None
+    blank = _graph_settings(neo4j_uri="  ", neo4j_password="")
+    assert (blank.neo4j_uri, blank.neo4j_password) == (None, None)
+    # Compose reads the password to start the local database: that alone is fine.
+    assert _graph_settings(neo4j_password="a-local-password").neo4j_uri is None  # noqa: S106 - not a real one
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"neo4j_uri": "bolt://127.0.0.1:17687"},  # no password
+        {"neo4j_uri": "http://127.0.0.1:7474", "neo4j_password": "a-local-password"},
+        {"neo4j_uri": "bolt://neo4j:secret@127.0.0.1:17687", "neo4j_password": "a-local-password"},
+    ],
+)
+def test_an_incomplete_or_unsafe_graph_setting_is_refused(values: dict[str, str]) -> None:
+    with pytest.raises(ValueError, match=r"(?i)neo4j"):
+        _graph_settings(**values)
+
+
+def test_a_remote_graph_database_in_production_must_be_encrypted() -> None:
+    values: dict[str, Any] = {
+        "env": "production",
+        "supabase_url": "https://ref.supabase.co",
+        "database_url": "postgresql://u:p@db.example.com:5432/postgres?sslmode=require",
+        "neo4j_password": "a-graph-password",
+    }
+    with pytest.raises(ValueError, match=r"neo4j\+s") as refused:
+        Settings(_env_file=None, neo4j_uri="bolt://graph.example.com:7687", **values)
+    assert "a-graph-password" not in str(refused.value)
+    assert Settings(_env_file=None, neo4j_uri="neo4j+s://graph.example.com", **values).neo4j_uri

@@ -25,10 +25,10 @@ Priority guide: items needed by Phase 0-2 first; items that shape the data model
 | SI-11 | narrowed | Narrowed by D-010 (AM-01): no search over whole-file bodies; confirm at Phase 10 design |
 | SI-12 | decided | D-014 / AM-05: validation is mandatory; design ADR at start of Phase 6 (P-013); done in ADR-0016 |
 | SI-13 | decided (Phase 2 evaluation done; Phase 5 gate open) | D-015 / AM-06, superseded in part by D-029 to D-034 / AM-10: free hosting for Phases 2 to 4, reassessment before Phase 5; worker host still to be decided with measured RAM |
-| SI-14 | decided | D-016 / AM-06: keep Neo4j; design obligations recorded; capacity evaluated at deployment |
+| SI-14 | decided | D-016 / AM-06: keep Neo4j; design obligations recorded; capacity evaluated at deployment Phase 8: local Community Neo4j, per-run budget 100,000 nodes / 150,000 relationships (ADR-0019). |
 | SI-15 | open | Informational; connection budget in Phase 5 |
 | SI-16 | partly resolved | Phase 1 verified npm/PyPI versions and GitHub Actions facts (ADR-0008); Phase 2 verified Render, Cloudflare, GitHub Environments, Vercel, Fly.io terms (ADR-0010); Supabase, Redis, Neo4j and xAI are verified in the phase that needs them |
-| SI-17 | partly answered | D-007/D-026: Docker 29.2.1 ran `hello-world`; `docker info` after start not re-run; sandbox still has no Docker (TE-018) |
+| SI-17 | partly answered | D-007/D-026: Docker 29.2.1 ran `hello-world`; `docker info` after start not re-run; sandbox still has no Docker (TE-018) Phase 8: the sandbox cannot run Neo4j; the real-Neo4j tests run on your machine and CI (KI-56). |
 | SI-18 | resolved | D-019 / ADR-0002 (ZIP workflow, user-owned Git) / AM-09 |
 | SI-19 | interpretation recorded | Builder interpretation in the traceability matrix |
 | SI-20 | open | Resolved per owning phase through OpenAPI |

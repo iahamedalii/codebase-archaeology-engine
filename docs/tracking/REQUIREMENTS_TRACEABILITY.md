@@ -24,11 +24,11 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | ID | Requirement | Phase(s) | Verification approach / note | Status | Evidence |
 |---|---|---|---|---|---|
 | FR-01 | Repository submission and validation | P4, P6, P9 | API validation + SSRF tests (P6); form UX (P9) | NOT STARTED | - |
-| FR-02 | Analysis job lifecycle | P4, P5, P9 | Job-state tests (P5); UI status (P9) [AM-02] | IN PROGRESS | P4: job, attempt and dispatch records. P5: lifecycle (claim, stages, retry, cancel, recovery, shutdown), status and cancel endpoints; manual smoke by the builder (TE-047), tests written, NOT RUN. No production handler until P6/P7; UI status is P9 |
+| FR-02 | Analysis job lifecycle | P4, P5, P9 | Job-state tests (P5); UI status (P9) [AM-02] | IN PROGRESS | P4: job, attempt and dispatch records. P5: lifecycle (claim, stages, retry, cancel, recovery, shutdown), status and cancel endpoints; manual smoke by the builder (TE-047), tests written, NOT RUN. No production handler until P6/P7; UI status is P9 P8: graph status kept apart from the job and core status; page shows it (TE-060). |
 | FR-03 | Repository intelligence overview | P7, P8, P9 | Overview backed by computed data only | NOT STARTED | - |
 | FR-04 | Repository structure exploration | P6, P9 | Inventory (P6); tree/detail UI (P9) [AM-01: excerpts only] | NOT STARTED | - |
 | FR-05 | Symbol intelligence | P7, P8, P10 | Fixtures with expected symbols | IN PROGRESS | P7 part: extraction, storage, read endpoints and file view (TE-054); graph and search later |
-| FR-06 | Dependency intelligence | P7, P8, P10, P11 | Edge fixtures; reverse deps; graph UI | IN PROGRESS | P7 part: extraction, storage, read endpoints and file view (TE-054); graph and search later |
+| FR-06 | Dependency intelligence | P7, P8, P10, P11 | Edge fixtures; reverse deps; graph UI | IN PROGRESS | P7 part: extraction, storage, read endpoints and file view (TE-054); graph and search later P8: graph storage, neighbourhood and reverse-dependency API (TE-060); drawing in P10. |
 | FR-07 | Circular dependency detection | P11 | Known-cycle and non-cycle repos | NOT STARTED | - |
 | FR-08 | Potential unused-code analysis | P11 | False-positive fixtures | NOT STARTED | - |
 | FR-09 | Architectural boundary analysis | P11 | Controlled repos with evidence | NOT STARTED | - |
@@ -51,7 +51,7 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 |---|---|---|---|---|---|
 | NFR-01 | Modular maintainability | P1 onward | Module-boundary review each phase | IN PROGRESS | P1 part: module map + import-boundary test VERIFIED: TE-014 |
 | NFR-02 | Integration consistency | Every phase gate | Vertical-slice integration checks | IN PROGRESS | P1 part: frontend client checked against the OpenAPI contract, VERIFIED: TE-014, TE-015, TE-017 |
-| NFR-03 | Reliability and recovery | P5, P8, P13 | Crash/recovery/cancel tests [AM-02] | IN PROGRESS | P5: lost-worker recovery, fencing, lost-message redelivery, graceful release, cleanup retries; real-process tests written, NOT RUN (TE-047). Graph repair is P8 |
+| NFR-03 | Reliability and recovery | P5, P8, P13 | Crash/recovery/cancel tests [AM-02] | IN PROGRESS | P5: lost-worker recovery, fencing, lost-message redelivery, graceful release, cleanup retries; real-process tests written, NOT RUN (TE-047). Graph repair is P8 P8: graph outage, retry, sweeper rebuild and deletion tests (TE-060); real Neo4j pending. |
 | NFR-04 | Reproducibility | P4, P6, P8 | Commit/engine/config recorded per run | IN PROGRESS | P4 part: commit, engine and configuration version recorded per run (schema); tests written, NOT RUN by the builder (TE-045) |
 | NFR-05 | Security | Every phase, P13 | Security tests; secret scan | IN PROGRESS | P2 part: CORS exact-origin policy, forwarded headers untrusted by default, baseline security headers, secrets only in the GitHub Environment, secret scan extended to deploy hooks (TE-023, TE-025, TE-028); authn/authz, SSRF, injection and the rest pending P3: token verification, least-privilege database role, secret-key build guard and CSP USER-VERIFIED (TE-043).|
 | NFR-06 | Privacy | P6, P8, P12, P13 | Policy decisions SI-05, SI-08 [AM-01, AM-04] | NOT STARTED | - |

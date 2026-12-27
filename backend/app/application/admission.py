@@ -66,13 +66,16 @@ class Admission:
         self._policy = policy
         self._limiter = limiter
 
-    def limit_rate(self, user_id: UUID) -> None:
-        """Before any work: refuse a burst. Without a limiter there is no burst protection."""
+    def limit_rate(self, user_id: UUID, *, bucket: str = "submit") -> None:
+        """Before any work: refuse a burst. Without a limiter there is no burst protection.
+
+        Each ``bucket`` is counted separately, with the same limit.
+        """
         if self._limiter is None:
             return
         try:
             decision = self._limiter.hit(
-                f"submit:{user_id}",
+                f"{bucket}:{user_id}",
                 limit=self._policy.submit_rate_limit,
                 window_seconds=self._policy.rate_window_seconds,
             )

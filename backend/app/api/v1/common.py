@@ -42,6 +42,9 @@ def run_json(run: RunSummary) -> dict[str, object]:
         "created_at": _iso(run.created_at),
         "job_id": None if run.job_id is None else str(run.job_id),
         "job_state": run.job_state,
+        "graph_status": run.graph_status,
+        "graph_error_code": run.graph_error_code,
+        "availability": run.availability,
     }
 
 

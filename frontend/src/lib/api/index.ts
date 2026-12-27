@@ -21,6 +21,7 @@ export {
   getUsage,
   listAnalyses,
   retryAnalysis,
+  retryAnalysisGraph,
   submitAnalysis,
 } from "./operations";
 export type {
@@ -30,6 +31,7 @@ export type {
   FilePage,
   GitHubConnection,
   GitHubRepository,
+  GraphStatus,
   InventoryFile,
   CurrentUser,
   Health,

@@ -22,6 +22,8 @@ from app.application.errors import (
     GitHubNotConfiguredError,
     GitHubNotConnectedError,
     GitHubUnavailableError,
+    GraphAlreadyBuiltError,
+    GraphNotAvailableError,
     IdempotencyConflictError,
     InvalidRequestError,
     QuotaExceededError,
@@ -179,6 +181,28 @@ def _handle_cooldown(exc: RepositoryCooldownError) -> Response:
     return _with_retry_after(response, exc.retry_after)
 
 
+# What a person is told for each reason a graph cannot be read. The analysis itself is unaffected.
+_GRAPH_REASONS = {
+    "not_ready": "The analysis has not finished yet.",
+    "not_configured": "No graph database is set up on this server.",
+    "none": "The graph has not been built yet.",
+    "pending": "The graph is waiting to be built.",
+    "writing": "The graph is being built.",
+    "failed": "The graph could not be built. The analysis itself is not affected.",
+    "lost": "The graph is missing and needs to be built again.",
+    "unreachable": "The graph database cannot be reached at the moment.",
+}
+
+
+def _handle_graph_unavailable(exc: GraphNotAvailableError) -> Response:
+    return error_response(
+        "GRAPH_UNAVAILABLE",
+        _GRAPH_REASONS.get(exc.reason, "The graph is not available."),
+        503,
+        {"reason": exc.reason, "graph_status": exc.graph_status},
+    )
+
+
 def _handle_fixed(code: str, message: str, status: int) -> Callable[[Exception], Response]:
     def handle(_exc: Exception) -> Response:
         return error_response(code, message, status)
@@ -227,6 +251,11 @@ def register_error_handlers(app: Flask) -> None:
     app.register_error_handler(InvalidRequestError, _handle_invalid)
     app.register_error_handler(RepositoryRejectedError, _handle_rejected)
     app.register_error_handler(RepositoryCooldownError, _handle_cooldown)
+    app.register_error_handler(GraphNotAvailableError, _handle_graph_unavailable)
+    app.register_error_handler(
+        GraphAlreadyBuiltError,
+        _handle_conflict("GRAPH_ALREADY_BUILT", "The graph is already built."),
+    )
     for error_type, code, message, status in (
         (
             GitHubNotConfiguredError,

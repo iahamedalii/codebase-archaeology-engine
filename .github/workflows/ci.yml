@@ -56,7 +56,7 @@ jobs:
       - run: python -m pytest
 
   database:
-    name: Backend with PostgreSQL and Redis (migrations, accounts, jobs, queue)
+    name: Backend with PostgreSQL, Redis and Neo4j (migrations, jobs, queue, graph)
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -77,13 +77,29 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 5s
           --health-timeout 3s --health-retries 20
+      neo4j:
+        image: neo4j:5.26.35-community
+        env:
+          NEO4J_AUTH: neo4j/ci-only-password
+          NEO4J_server_memory_heap_initial__size: 256m
+          NEO4J_server_memory_heap_max__size: 512m
+          NEO4J_server_memory_pagecache_size: 256m
+          NEO4J_dbms_usage__report_enabled: "false"
+        ports:
+          - 7687:7687
+        options: >-
+          --health-cmd "wget --spider -q http://localhost:7474" --health-interval 5s
+          --health-timeout 5s --health-retries 30 --health-start-period 20s
     env:
       CAE_TEST_DATABASE_URL: postgresql://cae:ci-only-password@127.0.0.1:5432/cae_test
       # Database 15: the queue tests empty the database they are given.
       CAE_TEST_REDIS_URL: redis://127.0.0.1:6379/15
-      # A database or queue test that would be skipped fails here instead.
+      CAE_TEST_NEO4J_URI: bolt://127.0.0.1:7687
+      CAE_TEST_NEO4J_PASSWORD: ci-only-password
+      # A database, queue or graph test that would be skipped fails here instead.
       CAE_REQUIRE_DB_TESTS: "1"
       CAE_REQUIRE_REDIS_TESTS: "1"
+      CAE_REQUIRE_GRAPH_TESTS: "1"
     defaults:
       run:
         working-directory: backend

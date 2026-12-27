@@ -219,3 +219,10 @@ Nothing here is active. `render.yaml` still contains only the free API, and a gu
 | Hetzner VPS | The cheap 4 GB tier was reported unavailable in September 2026 (third-party; unconfirmed); the regular 4 GB plan is about EUR 19.5/month, self-managed. ADR-0010's "about EUR 6" is out of date. |
 
 **What the worker needs at deploy time** (for the Phase 6 gate): the same image with the command `python -m app.workers`; `CAE_ENV=production`, `CAE_SERVICE_NAME=cae-worker`, `CAE_DATABASE_URL` (the `cae_worker` role, created once with `backend/sql/worker_role.sql`), `CAE_REDIS_URL` (a `rediss://` URL), `CAE_SUPABASE_URL` is not needed; a shutdown grace period of at least 40 seconds; no health check (the worker serves no HTTP; `queue` and `worker` readiness on the API read its presence key). Rough connection budget: API about 10 Postgres connections and 4 Redis; worker about 5 and 4; Redis Cloud free allows 30.
+
+## Phase 8 release notes
+
+- Nothing new to configure. **Do not set any `CAE_NEO4J_*` variable on Render**: production has no graph database, and graph reads answer `GRAPH_UNAVAILABLE` (`not_configured`).
+- The deploy applies migration `0007` (two columns with defaults and grants). The previous API keeps working against it.
+- Rolling back to Phase 7.5 where graph jobs exist (none in production): finish or cancel them first. The old worker leaves them queued, and the old API counts them against the active-run limit.
+

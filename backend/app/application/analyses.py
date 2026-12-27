@@ -25,6 +25,7 @@ from app.application.errors import (
     RetryNotAllowedError,
 )
 from app.application.github import GitHubRepository
+from app.application.graph_status import GraphState, availability, states_of
 from app.application.ownership import ensure_owner
 from app.application.quota import QuotaService
 from app.application.store import store_errors
@@ -141,6 +142,10 @@ class RunSummary:
     job_state: str | None = None
     repository: str | None = None  # "owner/name"
     coverage: Mapping[str, object] | None = None
+    # The graph is a second copy of the results, tracked apart from them (ADR-0004).
+    graph_status: str = "none"
+    graph_error_code: str | None = None
+    availability: str | None = None  # "complete", "degraded" or "failed" once finished
 
 
 @dataclass(frozen=True)
@@ -314,6 +319,7 @@ class AnalysisService:
                 run,
                 jobs.latest_jobs_by_run(session, [run.id]).get(run.id),
                 analyses.find_source(session, run.source_id),
+                states_of(session, [run])[run.id],
             )
 
     def list_runs(self, account: Account, *, limit: int = 50) -> list[RunSummary]:
@@ -325,7 +331,11 @@ class AnalysisService:
                 source_id: analyses.find_source(session, source_id)
                 for source_id in {row.source_id for row in rows}
             }
-            return [_summary(row, latest.get(row.id), sources[row.source_id]) for row in rows]
+            states = states_of(session, rows)
+            return [
+                _summary(row, latest.get(row.id), sources[row.source_id], states[row.id])
+                for row in rows
+            ]
 
     def list_files(
         self,
@@ -453,9 +463,15 @@ def _owned_run(session: Session, account: Account, run_id: UUID) -> AnalysisRun:
 
 
 def _summary(
-    run: AnalysisRun, job: Job | None = None, source: RepositorySource | None = None
+    run: AnalysisRun,
+    job: Job | None,
+    source: RepositorySource | None,
+    graph_state: GraphState,
 ) -> RunSummary:
     return RunSummary(
+        graph_status=graph_state.status,
+        graph_error_code=graph_state.error_code,
+        availability=availability(run.core_status, graph_state),
         repository=None if source is None else f"{source.owner_name}/{source.repo_name}",
         coverage=run.coverage_summary,
         id=run.id,
