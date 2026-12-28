@@ -1,9 +1,10 @@
 """Queries on repository sources, analysis runs and their jobs. Soft-deleted rows stay hidden."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.persistence.base import Base
@@ -50,13 +51,24 @@ def find_run(session: Session, run_id: UUID) -> AnalysisRun | None:
     return session.scalars(query).one_or_none()
 
 
-def list_runs(session: Session, *, owner_id: UUID, limit: int) -> Sequence[AnalysisRun]:
+def list_runs(
+    session: Session, *, owner_id: UUID, limit: int, after: tuple[datetime, UUID] | None = None
+) -> Sequence[AnalysisRun]:
+    """Newest first. ``after`` is the (creation time, id) of the last run already seen."""
     query = (
         select(AnalysisRun)
         .where(AnalysisRun.owner_id == owner_id, AnalysisRun.deleted_at.is_(None))
         .order_by(AnalysisRun.created_at.desc(), AnalysisRun.id)
         .limit(limit)
     )
+    if after is not None:
+        moment, run_id = after
+        query = query.where(
+            or_(
+                AnalysisRun.created_at < moment,
+                and_(AnalysisRun.created_at == moment, AnalysisRun.id > run_id),
+            )
+        )
     return session.scalars(query).all()
 
 
@@ -91,6 +103,13 @@ def find_retry_of(session: Session, run_id: UUID) -> AnalysisRun | None:
         AnalysisRun.retry_of_run_id == run_id, AnalysisRun.deleted_at.is_(None)
     )
     return session.scalars(query).one_or_none()
+
+
+def retried_run_ids(session: Session, run_ids: Sequence[UUID]) -> set[UUID]:
+    query = select(AnalysisRun.retry_of_run_id).where(
+        AnalysisRun.retry_of_run_id.in_(run_ids), AnalysisRun.deleted_at.is_(None)
+    )
+    return {run_id for run_id in session.scalars(query) if run_id is not None}
 
 
 def run_ids_of_source(session: Session, source_id: UUID) -> Sequence[UUID]:

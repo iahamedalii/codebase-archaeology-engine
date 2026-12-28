@@ -1,5 +1,5 @@
 /**
- * Hand-written mirror of backend/openapi/openapi.json (Phases 1 to 8). `operations.test.ts` fails if the
+ * Hand-written mirror of backend/openapi/openapi.json (Phases 1 to 9). `operations.test.ts` fails if the
  * set of operations here drifts from the contract. A generator (e.g. openapi-typescript) is deferred:
  * its current release requires TypeScript 5, while this project pins TypeScript 6 (see ADR-0008).
  */
@@ -90,6 +90,46 @@ export interface Analysis {
   graph_error_code: string | null;
   /** "degraded": results without a validated graph. Null until finished, and when cancelled. */
   availability: "complete" | "degraded" | "failed" | null;
+  /** As GitHub reported it when the repository was last read. */
+  visibility: "unknown" | "public" | "private";
+  /** The platform failed this run and the API would accept a retry. */
+  can_retry: boolean;
+}
+
+export interface RunPage {
+  items: Analysis[];
+  next_cursor: string | null;
+}
+
+/** A directory of a run's inventory. Names are repository text: untrusted. */
+export interface Folder {
+  name: string;
+  path: string;
+  /** Files at any depth below it. */
+  files: number;
+  excluded: number;
+  failed: number;
+}
+
+export interface TreePage {
+  path: string;
+  folders: Folder[];
+  files: InventoryFile[];
+  next_cursor: string | null;
+}
+
+export interface GraphNode {
+  /** For a file node, the file's id. */
+  id: string;
+  type: "file" | "symbol";
+  path: string;
+  /** Imports in and out; null outside the overview. */
+  imports: number | null;
+}
+
+/** The parts of the graph overview the workspace shows; drawing it is Phase 10. */
+export interface GraphOverview {
+  nodes: GraphNode[];
 }
 
 export interface Coverage {

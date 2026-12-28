@@ -7,7 +7,7 @@ transaction: all of them or none. Nothing is queued yet; Phase 5 adds the dispat
 import hashlib
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -41,6 +41,7 @@ from app.persistence.models import (
     REASON_RETRY,
     REVISION_TYPES,
     STATUS_ACTIVE,
+    AnalysisFile,
     AnalysisRun,
     DispatchOutbox,
     Job,
@@ -61,6 +62,7 @@ _COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 # Characters and sequences git itself forbids in a branch or tag name.
 _BAD_REF = re.compile(r"\.\.|@\{|//|[~^:?*\[\\]|^/|/$|\.$|\.lock$")
 MAX_FILE_PAGE = 200
+MAX_PATH_LENGTH = 2_048
 _IDEMPOTENCY_KEY = re.compile(r"[A-Za-z0-9_-]{8,128}")
 
 
@@ -146,6 +148,8 @@ class RunSummary:
     graph_status: str = "none"
     graph_error_code: str | None = None
     availability: str | None = None  # "complete", "degraded" or "failed" once finished
+    visibility: str = "unknown"  # as GitHub reported it when the repository was last read
+    can_retry: bool = False  # the platform failed it and it has not been retried
 
 
 @dataclass(frozen=True)
@@ -168,6 +172,31 @@ class FileEntry:
 class FilePage:
     items: list[FileEntry]
     next_after: str | None  # pass back to get the following page
+
+
+@dataclass(frozen=True)
+class RunPage:
+    items: list[RunSummary]
+    next_after: tuple[datetime, UUID] | None
+
+
+@dataclass(frozen=True)
+class Folder:
+    name: str
+    path: str
+    files: int  # at any depth below it
+    excluded: int
+    failed: int  # files the parser could not read
+
+
+@dataclass(frozen=True)
+class TreePage:
+    """What one directory holds: its folders first, then its files, one page at a time."""
+
+    path: str
+    folders: list[Folder]
+    files: list[FileEntry]
+    next_after: tuple[str, str] | None  # ("d", folder name) or ("f", file path)
 
 
 class AnalysisService:
@@ -315,27 +344,24 @@ class AnalysisService:
     def get_run(self, account: Account, run_id: UUID) -> RunSummary:
         with store_errors(), self._database.transaction() as session:
             run = _owned_run(session, account, run_id)
-            return _summary(
-                run,
-                jobs.latest_jobs_by_run(session, [run.id]).get(run.id),
-                analyses.find_source(session, run.source_id),
-                states_of(session, [run])[run.id],
-            )
+            return _summaries(session, [run])[0]
 
     def list_runs(self, account: Account, *, limit: int = 50) -> list[RunSummary]:
+        return self.page_runs(account, limit=limit).items
+
+    def page_runs(
+        self, account: Account, *, after: tuple[datetime, UUID] | None = None, limit: int = 50
+    ) -> RunPage:
+        """The caller's runs, newest first."""
         bounded = max(1, min(limit, MAX_LISTED_RUNS))
         with store_errors(), self._database.transaction() as session:
-            rows = analyses.list_runs(session, owner_id=account.id, limit=bounded)
-            latest = jobs.latest_jobs_by_run(session, [row.id for row in rows])
-            sources = {
-                source_id: analyses.find_source(session, source_id)
-                for source_id in {row.source_id for row in rows}
-            }
-            states = states_of(session, rows)
-            return [
-                _summary(row, latest.get(row.id), sources[row.source_id], states[row.id])
-                for row in rows
-            ]
+            rows = analyses.list_runs(session, owner_id=account.id, after=after, limit=bounded + 1)
+            shown = rows[:bounded]
+            last = shown[-1] if len(rows) > bounded else None
+            return RunPage(
+                _summaries(session, shown),
+                None if last is None else (last.created_at, last.id),
+            )
 
     def list_files(
         self,
@@ -353,25 +379,63 @@ class AnalysisService:
             rows = files.list_files(
                 session, run.id, after_path=after, excluded=excluded, limit=bounded + 1
             )
-            shown = results.files_with_excerpt(session, run.id, [r.id for r in rows[:bounded]])
-            items = [
-                FileEntry(
-                    row.id,
-                    row.path,
-                    row.kind,
-                    row.size_bytes,
-                    row.language,
-                    row.exclusion_reason,
-                    row.parse_status,
-                    row.parse_note,
-                    row.error_lines,
-                    row.symbol_count,
-                    row.import_count,
-                    row.id in shown,
-                )
-                for row in rows[:bounded]
-            ]
+            items = _entries(session, run.id, rows[:bounded])
         return FilePage(items, items[-1].path if len(rows) > bounded else None)
+
+    def get_file(self, account: Account, run_id: UUID, file_id: UUID) -> FileEntry:
+        with store_errors(), self._database.transaction() as session:
+            run = _owned_run(session, account, run_id)
+            row = files.find_file(session, run.id, file_id)
+            if row is None:
+                raise ResourceNotFoundError
+            return _entries(session, run.id, [row])[0]
+
+    def list_tree(
+        self,
+        account: Account,
+        run_id: UUID,
+        *,
+        path: str = "",
+        after: tuple[str, str] | None = None,
+        limit: int = 100,
+    ) -> TreePage:
+        """One directory of the run's inventory: folders by name, then files by path."""
+        if len(path) > MAX_PATH_LENGTH or "\x00" in path or path.startswith("/"):
+            raise InvalidRequestError("that is not a directory path")
+        if path.endswith("/"):
+            raise InvalidRequestError("that is not a directory path")
+        bounded = max(1, min(limit, MAX_FILE_PAGE))
+        kind, value = after if after is not None else ("d", None)
+        with store_errors(), self._database.transaction() as session:
+            run = _owned_run(session, account, run_id)
+            folders: list[Folder] = []
+            if kind == "d":
+                found = files.list_folders(
+                    session, run.id, path, after_name=value, limit=bounded + 1
+                )
+                folders = [
+                    Folder(
+                        row.name,
+                        f"{path}/{row.name}" if path else row.name,
+                        row.files,
+                        row.excluded,
+                        row.failed,
+                    )
+                    for row in found[:bounded]
+                ]
+                if len(found) > bounded:
+                    return TreePage(path, folders, [], ("d", folders[-1].name))
+                value = None  # the folders are done: files start from the beginning
+            room = bounded - len(folders)
+            rows = files.list_directory_files(
+                session, run.id, path, after_path=value, limit=room + 1
+            )
+            items = _entries(session, run.id, rows[:room])
+        next_after: tuple[str, str] | None = None
+        if len(rows) > room:
+            # With no room left, the next page starts at the first file.
+            next_after = ("f", items[-1].path) if items else ("f", "")
+        return TreePage(path, folders, items, next_after)
 
     def _request_key(self, repository_key: str, revision: Revision, config_version: int) -> str:
         """Two requests with the same key would produce the same analysis."""
@@ -462,17 +526,68 @@ def _owned_run(session: Session, account: Account, run_id: UUID) -> AnalysisRun:
     return run
 
 
+def _entries(session: Session, run_id: UUID, rows: Sequence[AnalysisFile]) -> list[FileEntry]:
+    with_text = results.files_with_excerpt(session, run_id, [row.id for row in rows])
+    return [
+        FileEntry(
+            row.id,
+            row.path,
+            row.kind,
+            row.size_bytes,
+            row.language,
+            row.exclusion_reason,
+            row.parse_status,
+            row.parse_note,
+            row.error_lines,
+            row.symbol_count,
+            row.import_count,
+            row.id in with_text,
+        )
+        for row in rows
+    ]
+
+
+def _summaries(session: Session, rows: Sequence[AnalysisRun]) -> list[RunSummary]:
+    ids = [row.id for row in rows]
+    latest = jobs.latest_jobs_by_run(session, ids)
+    sources = {
+        source_id: analyses.find_source(session, source_id)
+        for source_id in {row.source_id for row in rows}
+    }
+    states = states_of(session, rows)
+    failed = [row.id for row in rows if row.core_status == CORE_FAILED]
+    # The same rule `retry` enforces, so the button is offered only when it would be accepted.
+    retryable: set[UUID] = set()
+    if failed:
+        retryable = ledger.platform_refunded_runs(session, failed)
+        retryable -= analyses.retried_run_ids(session, failed)
+    return [
+        _summary(
+            row,
+            latest.get(row.id),
+            sources[row.source_id],
+            states[row.id],
+            can_retry=row.id in retryable,
+        )
+        for row in rows
+    ]
+
+
 def _summary(
     run: AnalysisRun,
     job: Job | None,
     source: RepositorySource | None,
     graph_state: GraphState,
+    *,
+    can_retry: bool,
 ) -> RunSummary:
     return RunSummary(
         graph_status=graph_state.status,
         graph_error_code=graph_state.error_code,
         availability=availability(run.core_status, graph_state),
         repository=None if source is None else f"{source.owner_name}/{source.repo_name}",
+        visibility="unknown" if source is None else source.visibility,
+        can_retry=can_retry and source is not None,
         coverage=run.coverage_summary,
         id=run.id,
         source_id=run.source_id,

@@ -386,3 +386,22 @@ Reported by you in the Phase 3 approval message; the builder did not observe or 
 - Real processes: worker on PostgreSQL and Redis with `CAE_NEO4J_URI` pointing at a closed port: the run reached `core_completed`, one quota reservation, the graph job failed after 3 attempts with `GRAPH_UNAVAILABLE`, projection `failed`, no traceback. `app.workers.graph setup` against it exited 1 with its explanation.
 - NOT RUN: any real Neo4j, Docker/Compose, GitHub Actions, Windows, a browser, Aura (KI-56).
 
+## TE-061 - Phase 8 verification (you, Windows 11, reported 2026-12-28)
+- `dev.py setup`, `db`, `redis`, `migrate` (to `0007`) and `graph` (`neo4j:5.26.35-community`, constraints and indexes) succeeded.
+- `dev.py check` with local PostgreSQL, Redis and Neo4j: ruff, format (168 files), mypy (167 files) passed; backend **874 passed, 4 skipped** (Windows-only skips; no graph test skipped); frontend typecheck, lint, format, 79 tests, build passed; `verify_phase0.py` 20/20.
+- Real repositories: 14 projections verified after backfill; `numpy/numpy` built 42,180 nodes and 43,372 edges in about 4 to 5 s; nodes hold only `analysis_id`, `id`, `kind`; overview and expand endpoints checked.
+- Neo4j stopped: run completed, graph failed cleanly, one charge, rebuilt after restart. Volume wiped: graphs recovered. Deletion: 0 nodes left. Unconfigured: `503 GRAPH_UNAVAILABLE` (`not_configured`), built after restoring the address.
+- CI passed with real Neo4j and 0 skipped graph tests. Deploy applied `0007` (no Neo4j variables); live smoke passed after re-running the smoke job: an edge propagation delay on the new `/assets/index-*.js` (KI-62).
+
+## TE-062 - Phase 9 starting state (builder, 2026-12-28, Linux sandbox, Node 22.24.0)
+- ZIP SHA-256 `64832407525ecdf287a7deebb645a777a639b608cb15f582110e61d73b5e6511`; 348 files match `SNAPSHOT_MANIFEST.sha256` by `sha256sum -c` and `scripts/snapshot.py verify`; no missing, changed or extra file; no `.git`, `.env` or symlink. Manifest SHA-256 `4a92ab02fe7e5798cb7d95c5007cb11b73d5f6974269f2e53176e228d3f2aaa3`.
+- The nine specification files and Document 09 match the Project Knowledge copies; the uploaded handoff matches the one in the ZIP.
+- Frontend: typecheck, lint, format check and build passed. One 506.54 kB script (147.34 kB gzip), over Vite's 500 kB warning.
+- NOT RUN: all tests (no code changed), backend checks, Docker, a browser.
+
+## TE-063 - Phase 9 implementation (builder, 2026-12-28, Linux sandbox; Python 3.12.3, PostgreSQL 16.16, Redis 7, Node 22.24.0)
+- Backend: ruff, format and mypy (168 files) clean. New and affected test files: **295 passed, 32 skipped** (every skip is a graph test needing Neo4j). 901 tests are collected; the full suite was not run.
+- Frontend: typecheck, lint, format check, **96 tests passed**, build passed with no size warning (entry script 481.03 kB, 142.06 kB gzip; it contains the API address).
+- Folder listing on a seeded run of 20,000 files: root 25 ms, subfolders 8 to 15 ms.
+- Real stack: API and worker analysed `pallets/click` (234 files; code not executed). Screenshots at 1440, 768 and 390 px; no horizontal overflow; keyboard order followed the page. Sign-in was replaced by a local signing key and a scratch entry script outside the repository.
+- NOT RUN: the full backend suite, Neo4j tests, Windows, Docker, CI, Deploy, live smoke, real sign-in, a private repository, a built graph in a browser, screen readers.

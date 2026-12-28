@@ -65,3 +65,10 @@ Keep this in your password manager or private notes, not in the repository: prov
 | Aura Free (not used) | 200,000 nodes / 400,000 relationships (docs) versus 50,000 / 175,000 (product page); paused after 72 h idle; deleted after 30 days paused | neo4j.com/docs/aura/quotas-and-limits/, neo4j.com/free-graph-database/, neo4j.com/docs/aura/managing-instances/instance-actions |
 | Not verified | The queries against Aura; the image's memory use on your machine | |
 
+## Planned for Phase 14 (D-066): AWS EC2, not created
+`m7i-flex.large`, on demand, stopped when idle. Checked 2026-12-28 against third-party summaries
+and AWS's EC2 free-tier page; confirm on AWS before doing anything. It needs a payment method;
+new accounts get limited credits for at most six months; a stopped instance still pays for its
+disk (and for any reserved public address). This conflicts with D-060 once credits end. No hosted
+worker option found on 2026-12-28 was free, card-free and allowed by the provider's terms, apart
+from running it inside the Render API service or on your own PC.

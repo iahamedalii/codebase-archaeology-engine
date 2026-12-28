@@ -28,7 +28,7 @@ def _iso(moment: object) -> str | None:
     return None if moment is None else moment.isoformat()  # type: ignore[attr-defined]
 
 
-def run_json(run: RunSummary) -> dict[str, object]:
+def run_json(run: RunSummary, *, submission_enabled: bool) -> dict[str, object]:
     return {
         "id": str(run.id),
         "repository_source_id": str(run.source_id),
@@ -45,6 +45,9 @@ def run_json(run: RunSummary) -> dict[str, object]:
         "graph_status": run.graph_status,
         "graph_error_code": run.graph_error_code,
         "availability": run.availability,
+        "visibility": run.visibility,
+        # Retrying is a submission, so it is offered only where submitting is allowed.
+        "can_retry": run.can_retry and submission_enabled,
     }
 
 

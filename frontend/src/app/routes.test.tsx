@@ -18,9 +18,9 @@ describe("routing and shell", () => {
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main");
   });
 
-  it("does not claim analysis is available", () => {
+  it("does not claim the views that are still to come", () => {
     renderApp("/");
-    expect(screen.getByText(/Repository analysis is not available yet/)).toBeInTheDocument();
+    expect(screen.getByText(/questions to an assistant\s+are not built yet/)).toBeInTheDocument();
   });
 
   it("navigates to the status page from the navigation", async () => {

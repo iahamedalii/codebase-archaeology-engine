@@ -56,6 +56,10 @@ class _Site:
         # The API origin the Content-Security-Policy allows; None means "same as the bundle".
         self.csp_api: str | None = None
         self.seen_user_agents: list[str] = []
+        # Code splitting: the API address sits in a chunk the entry script names.
+        self.chunked = False
+        # A deploy still propagating: this many requests for the entry get the app page instead.
+        self.entry_missing_for = 0
         # Like Cloudflare's "error code: 1010": reject clients whose User-Agent starts with this.
         self.reject_agent_prefix: str | None = None
 
@@ -86,7 +90,13 @@ def _static_web(site: _Site) -> Iterator[str]:
                 self.end_headers()
                 self.wfile.write(body)
                 return
-            if self.path == "/assets/index-abc123.js":
+            entry = self.path == "/assets/index-abc123.js"
+            if entry and site.entry_missing_for > 0:
+                site.entry_missing_for -= 1
+                body, ctype = index, "text/html; charset=utf-8"
+            elif entry and site.chunked:
+                body, ctype = b'import("./assets/client-def456.js")', "text/javascript"
+            elif entry or self.path == "/assets/client-def456.js":
                 body, ctype = f'const api="{site.bundle_api}";'.encode(), "text/javascript"
             else:  # every other path, /status included, gets the app (SPA fallback)
                 body, ctype = index, "text/html; charset=utf-8"
@@ -234,6 +244,28 @@ def test_smoke_test_reports_a_bundle_built_for_the_wrong_api() -> None:
     detail = {name: d for name, _, d in report.results}["web_bundle_points_at_the_api"]
     assert _failed(report) == {"web_bundle_points_at_the_api"}
     assert "VITE_API_BASE_URL" in detail
+
+
+@pytest.mark.parametrize(
+    ("chunked", "missing_for", "passes"),
+    [
+        (True, 0, True),  # the address is in a lazily loaded chunk
+        (False, 2, True),  # the new script appears after a moment
+        (False, smoke.ASSET_ATTEMPTS, False),  # it never appears: bounded, then a failure
+    ],
+)
+def test_smoke_test_reads_chunks_and_waits_briefly_for_a_new_script(
+    chunked: bool, missing_for: int, passes: bool
+) -> None:
+    site = _Site()
+    site.chunked, site.entry_missing_for = chunked, missing_for
+    waits: list[float] = []
+    with _static_web(site) as web, _api(cors_allowed_origins=web) as api:
+        site.bundle_api = api
+        report = smoke.run_checks(_options(api, web), sleep=waits.append)
+
+    assert _failed(report) == (set() if passes else {"web_bundle_points_at_the_api"})
+    assert len(waits) == min(missing_for, smoke.ASSET_ATTEMPTS - 1)
 
 
 def test_smoke_test_origin_arguments_must_be_origins() -> None:

@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useMatch } from "react-router-dom";
 
 import { useAuth } from "../features/auth/useAuth";
 import { HostingNotice } from "../features/system/HostingNotice";
@@ -8,6 +8,8 @@ const linkClass = ({ isActive }: { isActive: boolean }): string =>
 
 export function Shell() {
   const { status } = useAuth();
+  // The workspace holds a tree beside a file, so it gets more room than a page of text.
+  const width = useMatch("/analyses/*") === null ? "max-w-4xl" : "max-w-7xl";
   return (
     <>
       <a
@@ -17,9 +19,11 @@ export function Shell() {
         Skip to content
       </a>
       <header className="border-b border-border">
-        <div className="mx-auto flex max-w-4xl items-baseline justify-between px-4 py-3">
+        <div
+          className={`mx-auto flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 py-3 ${width}`}
+        >
           <span className="font-semibold">Codebase Archaeology Engine</span>
-          <nav aria-label="Primary" className="flex gap-4">
+          <nav aria-label="Primary" className="flex flex-wrap gap-x-4">
             <NavLink to="/" end className={linkClass}>
               Home
             </NavLink>
@@ -44,11 +48,11 @@ export function Shell() {
           </nav>
         </div>
       </header>
-      <HostingNotice />
-      <main id="main" className="mx-auto max-w-4xl px-4 py-8">
+      <HostingNotice width={width} />
+      <main id="main" className={`mx-auto px-4 py-6 ${width}`}>
         <Outlet />
       </main>
-      <footer className="mx-auto max-w-4xl px-4 pb-6">
+      <footer className={`mx-auto px-4 pb-6 ${width}`}>
         <NavLink to="/privacy" className={linkClass}>
           What is stored
         </NavLink>

@@ -25,14 +25,37 @@ export function PrivacyPage() {
           GitHub token is stored.
         </li>
         <li>
-          For each run: the repository name, the commit, and for every file its path, size, language
-          and why it was left out.
+          For each run: the repository name and whether it is public or private, the revision and
+          commit, and for every file its path, size, language, and why it was left out or how
+          parsing went.
+        </li>
+        <li>
+          From your code: the names and signatures of declarations, what each import names, and
+          short excerpts of source (by default at most 40 lines or 4 KB for a declaration, 2 MB for
+          a run and 20 MB for an account).
+        </li>
+        <li>
+          From configuration, build and documentation files: their text, up to 8 KB of each. A short
+          file is kept whole.
+        </li>
+        <li>
+          Where a dependency graph is built: identifiers, kinds and import counts only, never names
+          or code.
         </li>
         <li>A record of runs used against your allowance.</li>
       </Section>
       <Section title="Not kept">
-        <li>File contents. The temporary copy is deleted when the run ends.</li>
-        <li>Anything from files that look like they hold secrets; they are never opened.</li>
+        <li>
+          A copy of your repository. The temporary copy is deleted when the run ends. A short source
+          file can still fit entirely inside an excerpt.
+        </li>
+        <li>
+          Anything from files that look like they hold secrets by name; they are never opened.
+        </li>
+        <li>
+          Text recognised as a secret is redacted before it is stored. Recognition works by pattern
+          and can miss a secret, so do not rely on it.
+        </li>
         <li>Source code or tokens in logs.</li>
       </Section>
       <Section title="Who else is involved">
@@ -43,7 +66,9 @@ export function PrivacyPage() {
         <li>No AI provider receives anything. This page will change before one does.</li>
       </Section>
       <Section title="Your control">
-        <li>Delete a result on its page. It is hidden at once and its data removed afterwards.</li>
+        <li>
+          Delete a result on its overview. It is hidden at once and its data removed afterwards.
+        </li>
         <li>
           Disconnect GitHub at any time, or uninstall the App on GitHub. Saved results remain until
           you delete them.

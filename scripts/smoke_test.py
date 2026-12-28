@@ -30,6 +30,10 @@ EVIL_ORIGIN = "https://not-allowed.example"
 # Deliberately not a token: the API must refuse it. No real credential is ever sent.
 INVALID_TOKEN = "smoke-test-not-a-real-token"  # noqa: S105 - not a secret
 POLL_SECONDS = 10.0
+# Right after a deploy a new script can take a moment to reach every edge location (KI-62).
+ASSET_ATTEMPTS = 6
+# The API address may sit in a chunk the entry script loads; this bounds how many are read.
+MAX_CHUNKS = 60
 
 # An honest, identifying client name, not a browser impersonation: it says what the client is and
 # where to read about it. Python's default "Python-urllib/x" is rejected by Cloudflare (error 1010).
@@ -289,15 +293,52 @@ def run_checks(
             _explain(root, f"no /assets/*.js script found in {where}"),
         )
     else:
-        bundle = fetch("GET", f"{web}{scripts[0]}", {}, t)
-        report.check(
-            "web_bundle_points_at_the_api",
-            bundle.status == 200 and api.encode() in bundle.body,
-            f"{scripts[0]} contains the API origin"
-            if api.encode() in bundle.body
-            else f"{scripts[0]} does NOT contain {api} (wrong VITE_API_BASE_URL at build time?)",
-        )
+        _check_bundle(report, fetch, web, api, scripts[0], t, sleep)
     return report
+
+
+def _script(response: Response) -> bool:
+    """A script that really is there: a single-page fallback answers a missing file with HTML."""
+    return response.status == 200 and response.body.lstrip()[:1] != b"<"
+
+
+def _check_bundle(
+    report: Report,
+    fetch: Fetch,
+    web: str,
+    api: str,
+    entry: str,
+    timeout: float,
+    sleep: Callable[[float], None],
+) -> None:
+    """The deployed scripts were built for this API: the entry, or a chunk it loads."""
+    for attempt in range(1, ASSET_ATTEMPTS + 1):
+        bundle = fetch("GET", f"{web}{entry}", {}, timeout)
+        if _script(bundle) or blocked_by_cloudflare(bundle) or attempt == ASSET_ATTEMPTS:
+            break
+        print(f"  ... waiting for {entry} to be served (HTTP {bundle.status})", flush=True)
+        sleep(POLL_SECONDS)
+    found: str | None = None
+    if _script(bundle):
+        if api.encode() in bundle.body:
+            found = entry
+        else:
+            names = dict.fromkeys(re.findall(rb"assets/[A-Za-z0-9_.-]+\.js", bundle.body))
+            for name in list(names)[:MAX_CHUNKS]:
+                chunk = fetch("GET", f"{web}/{name.decode()}", {}, timeout)
+                if _script(chunk) and api.encode() in chunk.body:
+                    found = f"/{name.decode()}"
+                    break
+    missing = (
+        f"{entry} and its chunks do NOT contain {api} (wrong VITE_API_BASE_URL at build time?)"
+        if _script(bundle)
+        else _explain(bundle, f"{entry} is not served (HTTP {bundle.status})")
+    )
+    report.check(
+        "web_bundle_points_at_the_api",
+        found is not None,
+        missing if found is None else f"{found} contains the API origin",
+    )
 
 
 def _user_agent(value: str) -> str:

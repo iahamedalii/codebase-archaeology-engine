@@ -42,6 +42,8 @@ The import rules are enforced by a test that reads source files; a violation fai
 | `app/` | `routes.tsx` (route table), `Shell.tsx` (header, nav, skip link, `<main>`), `queryClient.ts` |
 | `features/auth/` | `AuthProvider`/`useAuth`, `RequireAuth`, sign-in, callback and account pages |
 | `lib/auth/` | `AuthGateway` interface; `supabase.ts` is the only file that imports the provider library |
+| `features/workspace/` | One run: `RunLayout` (identity, state), Overview, Files (tree and detail), Coverage (Phase 9) |
+| `features/ui/` | `Panel`, `Facts`, loading and show-more pieces |
 | `features/system/` | Home, System status (with the "waking up" explanation and Build line), Not found, `HostingNotice` (demo-tier disclosure), `useAfterDelay` |
 | `lib/api/` | The only code that calls `fetch`: `client.ts` (timeout, envelope to `ApiError`), `operations.ts` (typed calls), `types.ts`, `errors.ts` |
 | `styles/index.css` | Design tokens (Tailwind v4 `@theme`) |
@@ -74,7 +76,7 @@ Client/server boundary: pages never call `fetch` or build URLs; they use TanStac
 | `backend/app/application/parsing.py` | Parse the listed files, then assemble rows; the parser interface |
 | `backend/app/application/results.py`, `persistence/results.py` | Read and write symbols, imports and excerpts |
 | `backend/app/integrations/parser_child.py`, `parser_process.py` | The memory- and time-limited parser process (ADR-0018) |
-| `frontend/src/features/repositories/FileDetail.tsx` | A file's declarations, excerpts and imports |
+| `frontend/src/features/workspace/FileDetail.tsx` | A file's declarations, excerpts and imports |
 
 ## Phase 6 additions (acquisition)
 
@@ -88,7 +90,7 @@ Client/server boundary: pages never call `fetch` or build URLs; they use TanStac
 | `backend/app/integrations/github_client.py`, `git_client.py`, `workspace.py` | GitHub REST, the restricted git runner, run directories. May import `analysis`, `application` |
 | `backend/app/persistence/github.py`, `files.py` | Queries for connections and the inventory |
 | `backend/app/api/v1/github.py` | `/github/*` |
-| `frontend/src/features/repositories/`, `github/`, `privacy/` | Repositories and run pages, the two GitHub return pages, what is stored |
+| `frontend/src/features/repositories/`, `github/`, `privacy/` | The repositories page and saved results, the two GitHub return pages, what is stored |
 
 ## Phase 5 additions (queue, worker, jobs)
 

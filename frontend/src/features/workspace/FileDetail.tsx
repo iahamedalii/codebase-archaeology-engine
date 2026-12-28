@@ -13,7 +13,7 @@ import {
 import { useApiToken } from "../auth/useApiToken";
 import { useAuth } from "../auth/useAuth";
 import { ErrorLine } from "../system/ErrorLine";
-import { buttonClass, linkClass } from "./shared";
+import { buttonClass, linkClass } from "../repositories/shared";
 
 // Everything shown here is text from a repository. React escapes it; it is never set as HTML.
 
@@ -70,9 +70,21 @@ function depths(symbols: SymbolEntry[]): Map<string, number> {
   return found;
 }
 
-function target(item: ImportEntry): string {
+function Target({ item, onOpen }: { item: ImportEntry; onOpen: (fileId: string) => void }) {
   if (item.resolution !== "internal") return item.resolution;
-  return item.target_path ?? "a package in this repository";
+  const { target_file_id: file, target_path: path } = item;
+  if (file === null || path === null) return path ?? "a package in this repository";
+  return (
+    <button
+      type="button"
+      className={`${linkClass} break-all text-left font-mono`}
+      onClick={() => {
+        onOpen(file);
+      }}
+    >
+      {path}
+    </button>
+  );
 }
 
 function More({ query }: { query: { hasNextPage: boolean; fetchNextPage: () => unknown } }) {
@@ -90,7 +102,15 @@ function More({ query }: { query: { hasNextPage: boolean; fetchNextPage: () => u
   );
 }
 
-export function FileDetail({ analysisId, fileId }: { analysisId: string; fileId: string }) {
+export function FileDetail({
+  analysisId,
+  fileId,
+  onOpen,
+}: {
+  analysisId: string;
+  fileId: string;
+  onOpen: (fileId: string) => void;
+}) {
   const { userId } = useAuth();
   const token = useApiToken();
   const [shown, setShown] = useState<string | null>(null);
@@ -116,27 +136,32 @@ export function FileDetail({ analysisId, fileId }: { analysisId: string; fileId:
     <div className="space-y-3">
       <div className="space-y-1">
         <h3 className="font-semibold">Declarations</h3>
+        {symbols.isPending && <p className="text-ink-secondary">Loading…</p>}
         {symbols.isError && <ErrorLine error={symbols.error} />}
         {symbols.isSuccess && declared.length === 0 && <p className="text-ink-secondary">None.</p>}
-        <ul className="space-y-1">
+        <ul>
           {declared.map((symbol) => (
-            <li
-              key={symbol.id}
-              style={{ paddingLeft: `${Math.min(depth.get(symbol.id) ?? 0, 6)}rem` }}
-            >
-              <span className="text-ink-secondary">
-                {symbol.kind.replaceAll("_", " ")}, line {symbol.start_line}{" "}
-              </span>
-              <button
-                type="button"
-                className={`${linkClass} break-all text-left font-mono`}
-                aria-expanded={shown === symbol.id}
-                onClick={() => {
-                  setShown(shown === symbol.id ? null : symbol.id);
-                }}
-              >
-                {symbol.signature || symbol.name}
-              </button>
+            <li key={symbol.id} className="border-b border-border py-1 last:border-b-0">
+              <div className="flex items-baseline gap-3">
+                <span className="w-10 shrink-0 text-right font-mono text-meta text-ink-secondary">
+                  <span className="sr-only">line </span>
+                  {symbol.start_line}
+                </span>
+                <button
+                  type="button"
+                  className={`${linkClass} min-w-0 break-all text-left font-mono`}
+                  style={{ marginLeft: `${Math.min(depth.get(symbol.id) ?? 0, 6)}rem` }}
+                  aria-expanded={shown === symbol.id}
+                  onClick={() => {
+                    setShown(shown === symbol.id ? null : symbol.id);
+                  }}
+                >
+                  {symbol.signature || symbol.name}
+                </button>
+                <span className="ml-auto hidden shrink-0 text-meta text-ink-secondary sm:block">
+                  {symbol.kind.replaceAll("_", " ")}
+                </span>
+              </div>
               {shown === symbol.id && <Excerpt analysisId={analysisId} symbolId={symbol.id} />}
             </li>
           ))}
@@ -149,13 +174,20 @@ export function FileDetail({ analysisId, fileId }: { analysisId: string; fileId:
         {imports.isSuccess && imported.length === 0 && <p className="text-ink-secondary">None.</p>}
         <ul className="space-y-1">
           {imported.map((item) => (
-            <li key={item.id} className="break-all">
-              <span className="text-ink-secondary">line {item.line} </span>
-              <span className="font-mono">{item.specifier}</span>
-              {item.names.length > 0 && (
-                <span className="font-mono"> ({item.names.join(", ")})</span>
-              )}
-              <span className="text-ink-secondary">: {target(item)}</span>
+            <li key={item.id} className="flex items-baseline gap-3 py-0.5">
+              <span className="w-10 shrink-0 text-right font-mono text-meta text-ink-secondary">
+                <span className="sr-only">line </span>
+                {item.line}
+              </span>
+              <span className="min-w-0 break-all">
+                <span className="font-mono">{item.specifier}</span>
+                {item.names.length > 0 && (
+                  <span className="font-mono"> ({item.names.join(", ")})</span>
+                )}
+                <span className="text-ink-secondary">
+                  : <Target item={item} onOpen={onOpen} />
+                </span>
+              </span>
             </li>
           ))}
         </ul>

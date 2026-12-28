@@ -11,7 +11,7 @@ import {
 import { useApiToken } from "../auth/useApiToken";
 import { useAuth } from "../auth/useAuth";
 import { ErrorLine } from "../system/ErrorLine";
-import { buttonClass, inputClass } from "./shared";
+import { buttonClass, inputClass, primaryButtonClass } from "./shared";
 
 type RevisionType = "default_branch" | "branch" | "tag" | "commit";
 
@@ -26,6 +26,7 @@ export function SubmitForm({ usage, connected }: { usage: Usage; connected: bool
   const [revision, setRevision] = useState<RevisionType>("default_branch");
   const [name, setName] = useState("");
   const fromGitHub = connected && source === "github";
+  const [existing, setExisting] = useState<{ id: string; request: SubmitRequest } | null>(null);
   // One key per distinct request: repeating a submission returns the first outcome.
   const key = useRef({ request: "", value: "" });
 
@@ -42,11 +43,19 @@ export function SubmitForm({ usage, connected }: { usage: Usage; connected: bool
       }
       return submitAnalysis(await token(), request, key.current.value);
     },
-    onSuccess: (accepted) => navigate(`/analyses/${accepted.analysis_id}`),
+    onSuccess: async (accepted, request) => {
+      // An existing result is offered, not silently opened as if it were new.
+      if (accepted.outcome === "already_completed") {
+        setExisting({ id: accepted.analysis_id, request });
+        return;
+      }
+      await navigate(`/analyses/${accepted.analysis_id}`);
+    },
   });
 
   const send = (event: { preventDefault: () => void }): void => {
     event.preventDefault();
+    setExisting(null);
     submit.mutate({
       repository: fromGitHub ? { github_repository_id: Number(picked) } : { url: url.trim() },
       revision: { type: revision, name: revision === "default_branch" ? null : name.trim() },
@@ -170,12 +179,40 @@ export function SubmitForm({ usage, connected }: { usage: Usage; connected: bool
                 }}
               />
             )}
-            <button type="submit" className={buttonClass}>
+            <button type="submit" className={primaryButtonClass}>
               {submit.isPending ? "Submitting…" : "Submit"}
             </button>
           </div>
         </fieldset>
       </form>
+      {existing && (
+        <div role="status" className="space-y-2 rounded-md border border-border p-3 text-secondary">
+          <p>You already have a result for this request. Nothing was used.</p>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              className={buttonClass}
+              onClick={() => {
+                void navigate(`/analyses/${existing.id}`);
+              }}
+            >
+              Open it
+            </button>
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={submit.isPending}
+              onClick={() => {
+                const request = { ...existing.request, reanalyze: true };
+                setExisting(null);
+                submit.mutate(request);
+              }}
+            >
+              Analyse again (uses 1 run)
+            </button>
+          </div>
+        </div>
+      )}
       {repositories.isError && <ErrorLine error={repositories.error} />}
       {submit.isError && <ErrorLine error={submit.error} />}
     </section>

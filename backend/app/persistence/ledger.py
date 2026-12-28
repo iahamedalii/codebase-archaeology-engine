@@ -7,7 +7,12 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, exists, func, select
 from sqlalchemy.orm import Session, aliased
 
-from app.persistence.models import KIND_REFUND, KIND_RESERVATION, UsageEvent
+from app.persistence.models import (
+    KIND_REFUND,
+    KIND_RESERVATION,
+    REASON_PLATFORM_FAILURE,
+    UsageEvent,
+)
 
 
 def database_now(session: Session) -> datetime:
@@ -78,6 +83,17 @@ def find_reservation_by_key(session: Session, user_id: UUID, key: str) -> UsageE
         UsageEvent.user_id == user_id, UsageEvent.idempotency_key == key
     )
     return session.scalars(query).one_or_none()
+
+
+def platform_refunded_runs(session: Session, run_ids: Sequence[UUID]) -> set[UUID]:
+    """The runs whose reservation was given back because the platform failed them."""
+    refund = aliased(UsageEvent)
+    query = (
+        select(UsageEvent.run_id)
+        .join(refund, refund.refunds_id == UsageEvent.id)
+        .where(UsageEvent.run_id.in_(run_ids), refund.reason == REASON_PLATFORM_FAILURE)
+    )
+    return {run_id for run_id in session.scalars(query) if run_id is not None}
 
 
 def find_refund_of(session: Session, reservation_id: UUID) -> UsageEvent | None:

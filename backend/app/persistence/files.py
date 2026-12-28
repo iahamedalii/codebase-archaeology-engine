@@ -4,7 +4,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import Row, Select, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -77,4 +77,57 @@ def list_files(
         query = query.where(AnalysisFile.exclusion_reason.is_not(None))
     elif excluded is False:
         query = query.where(AnalysisFile.exclusion_reason.is_(None))
+    return session.scalars(query.order_by(AnalysisFile.path).limit(limit)).all()
+
+
+def find_file(session: Session, run_id: UUID, file_id: UUID) -> AnalysisFile | None:
+    query = select(AnalysisFile).where(AnalysisFile.run_id == run_id, AnalysisFile.id == file_id)
+    return session.scalars(query).one_or_none()
+
+
+def _under(run_id: UUID, directory: str) -> Select[Any]:
+    """Every file below a directory ("" is the root). The path is data, never a pattern."""
+    query = select(AnalysisFile).where(AnalysisFile.run_id == run_id)
+    if directory:
+        query = query.where(AnalysisFile.path.startswith(f"{directory}/", autoescape=True))
+    return query
+
+
+def list_folders(
+    session: Session, run_id: UUID, directory: str, *, after_name: str | None, limit: int
+) -> Sequence[Row[Any]]:
+    """The directories directly inside one, each with what it holds at any depth."""
+    start = len(directory) + 2 if directory else 1  # SQL counts characters from 1
+    below = _under(run_id, directory).subquery()
+    rest = func.substr(below.c.path, start)
+    inner = (
+        select(
+            func.split_part(rest, "/", 1).label("name"),
+            below.c.exclusion_reason,
+            below.c.parse_status,
+        )
+        .where(func.strpos(rest, "/") > 0)
+        .subquery()
+    )
+    query = select(
+        inner.c.name,
+        func.count().label("files"),
+        func.count(inner.c.exclusion_reason).label("excluded"),
+        func.count().filter(inner.c.parse_status == "failed").label("failed"),
+    ).group_by(inner.c.name)
+    if after_name is not None:
+        query = query.where(inner.c.name > after_name)
+    return session.execute(query.order_by(inner.c.name).limit(limit)).all()
+
+
+def list_directory_files(
+    session: Session, run_id: UUID, directory: str, *, after_path: str | None, limit: int
+) -> Sequence[AnalysisFile]:
+    """The files directly inside one directory, in path order."""
+    start = len(directory) + 2 if directory else 1
+    query = _under(run_id, directory).where(
+        func.strpos(func.substr(AnalysisFile.path, start), "/") == 0
+    )
+    if after_path is not None:
+        query = query.where(AnalysisFile.path > after_path)
     return session.scalars(query.order_by(AnalysisFile.path).limit(limit)).all()

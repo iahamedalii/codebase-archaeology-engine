@@ -46,8 +46,8 @@ export function SignInPage() {
         <>
           <p>
             Signing in identifies you. It does <strong>not</strong> give this application access to
-            any of your repositories. Connecting repositories will be a separate step with its own
-            permission screen, and is not built yet.
+            any of your repositories. Connecting repositories is a separate step, on the
+            Repositories page, with its own permission screen.
           </p>
           <div className="flex flex-wrap gap-3">
             {PROVIDERS.map(([provider, label]) => (

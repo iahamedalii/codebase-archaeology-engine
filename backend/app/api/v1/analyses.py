@@ -10,6 +10,7 @@ import base64
 import binascii
 from collections.abc import Callable
 from dataclasses import asdict
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -21,7 +22,12 @@ from app.api.context import get_settings
 from app.api.errors import ApiError
 from app.api.v1.common import job_url, json_response, require_services, run_json
 from app.api.validation import RequestModel, idempotency_key, read_body
-from app.application.analyses import RepositoryRef, Revision, SubmissionOutcome
+from app.application.analyses import (
+    RepositoryRef,
+    Revision,
+    RunSummary,
+    SubmissionOutcome,
+)
 from app.application.errors import SubmissionUnavailableError
 from app.application.github import GitHubRepository
 from app.application.repository_input import MAX_INPUT_LENGTH, parse_repository
@@ -105,14 +111,27 @@ def list_analyses() -> Response:
         raise ApiError(
             "INVALID_REQUEST", "limit must be a whole number.", 400, {"fields": ["limit"]}
         )
-    runs = require_services().analyses.list_runs(current_account(), limit=int(raw))
-    return jsonify({"items": [run_json(run) for run in runs]})
+    page = require_services().analyses.page_runs(
+        current_account(), after=_run_cursor(request.args.get("cursor")), limit=int(raw)
+    )
+    return jsonify(
+        {
+            "items": [_run_body(run) for run in page.items],
+            "next_cursor": None
+            if page.next_after is None
+            else _encode(f"{page.next_after[0].isoformat()}|{page.next_after[1]}"),
+        }
+    )
 
 
 @bp.get("/analyses/<uuid:analysis_id>")
 @require_account
 def get_analysis(analysis_id: UUID) -> Response:
-    return jsonify(run_json(require_services().analyses.get_run(current_account(), analysis_id)))
+    return jsonify(_run_body(require_services().analyses.get_run(current_account(), analysis_id)))
+
+
+def _run_body(run: RunSummary) -> dict[str, object]:
+    return run_json(run, submission_enabled=get_settings().analysis_submission_enabled)
 
 
 @bp.get("/analyses/<uuid:analysis_id>/files")
@@ -134,24 +153,80 @@ def list_files(analysis_id: UUID) -> Response:
     )
     return jsonify(
         {
-            "items": [{**asdict(item), "id": str(item.id)} for item in page.items],
-            "next_cursor": None
-            if page.next_after is None
-            else base64.urlsafe_b64encode(page.next_after.encode()).decode(),
+            "items": [_plain(item) for item in page.items],
+            "next_cursor": None if page.next_after is None else _encode(page.next_after),
         }
     )
 
 
+@bp.get("/analyses/<uuid:analysis_id>/files/<uuid:file_id>")
+@require_account
+def get_file(analysis_id: UUID, file_id: UUID) -> Response:
+    """One inventory entry, so a link to a file survives a refresh. Never content."""
+    entry = require_services().analyses.get_file(current_account(), analysis_id, file_id)
+    return jsonify(_plain(entry))
+
+
+@bp.get("/analyses/<uuid:analysis_id>/tree")
+@require_account
+def get_tree(analysis_id: UUID) -> Response:
+    """One directory: its folders with what they hold, then its files."""
+    page = require_services().analyses.list_tree(
+        current_account(),
+        analysis_id,
+        path=request.args.get("path", ""),
+        after=_tree_cursor(request.args.get("cursor")),
+        limit=_limit(),
+    )
+    return jsonify(
+        {
+            "path": page.path,
+            "folders": [asdict(folder) for folder in page.folders],
+            "files": [_plain(entry) for entry in page.files],
+            "next_cursor": None if page.next_after is None else _encode(":".join(page.next_after)),
+        }
+    )
+
+
+def _encode(value: str) -> str:
+    return base64.urlsafe_b64encode(value.encode()).decode()
+
+
 def _read_cursor(cursor: str | None) -> str | None:
+    """The text inside an opaque cursor, refused if it could not have come from here."""
     if cursor is None:
         return None
     try:
-        path = base64.urlsafe_b64decode(cursor.encode("ascii")).decode("utf-8")
+        text = base64.urlsafe_b64decode(cursor.encode("ascii")).decode("utf-8")
     except (binascii.Error, ValueError) as error:
         raise _bad_parameter("cursor") from error
-    if len(path) > 2_048 or "\x00" in path:
+    if len(text) > 2_100 or "\x00" in text:
         raise _bad_parameter("cursor")
-    return path
+    return text
+
+
+def _tree_cursor(cursor: str | None) -> tuple[str, str] | None:
+    text = _read_cursor(cursor)
+    if text is None:
+        return None
+    kind, separator, value = text.partition(":")
+    if kind not in ("d", "f") or not separator:
+        raise _bad_parameter("cursor")
+    return kind, value
+
+
+def _run_cursor(cursor: str | None) -> tuple[datetime, UUID] | None:
+    text = _read_cursor(cursor)
+    if text is None:
+        return None
+    moment, _, run_id = text.partition("|")
+    try:
+        after = datetime.fromisoformat(moment), UUID(run_id)
+    except ValueError as error:
+        raise _bad_parameter("cursor") from error
+    if after[0].tzinfo is None:
+        raise _bad_parameter("cursor")
+    return after
 
 
 def _bad_parameter(name: str) -> ApiError:

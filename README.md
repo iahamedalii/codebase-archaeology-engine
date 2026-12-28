@@ -8,9 +8,9 @@ It is a portfolio and learning project. It is an exploration tool: it does not m
 
 ## Current status
 
-**Phases 0 to 7.5 are approved; Phase 8 (dependency graph) is implemented and awaiting verification.** Locally, a repository can be submitted by address or picked from a connected GitHub account; its commit is copied temporarily, listed and parsed, and you can browse each file's declarations and where its imports point, and read configuration and documentation files ([language support](docs/LANGUAGE_SUPPORT.md): C and C++ are partial). With a local Neo4j, a separate job then builds each run's dependency graph, readable through the API; drawing it comes in Phase 10. No search, findings or AI yet. Submission is switched off in production because no worker is hosted, and production has no graph database.
+**Phases 0 to 8 are approved; Phase 9 (core workspace) is implemented and awaiting verification.** Locally, a repository can be submitted by address or picked from a connected GitHub account; its commit is copied temporarily, listed and parsed. Each saved result has an overview, a folder tree with file detail (declarations, imports, kept excerpts) and a coverage view ([language support](docs/LANGUAGE_SUPPORT.md): C and C++ are partial). With a local Neo4j, a separate job builds each run's dependency graph; drawing it comes in Phase 10. No search, findings or AI yet. Submission is switched off in production because no worker is hosted, and production has no graph database.
 
-Deployed: the API, the frontend, sign-in and the database. See the [Phase 8 report](docs/tracking/phase-reports/PHASE_8_REPORT.md), [how to verify it](docs/setup/PHASE_8_VERIFICATION.md) and the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md).
+Deployed: the API, the frontend, sign-in and the database. See the [Phase 9 report](docs/tracking/phase-reports/PHASE_9_REPORT.md), [how to verify it](docs/setup/PHASE_9_VERIFICATION.md) and the [roadmap tracker](docs/tracking/ROADMAP_TRACKER.md).
 
 Provider setup: [`docs/setup/PHASE_3_SETUP.md`](docs/setup/PHASE_3_SETUP.md).
 

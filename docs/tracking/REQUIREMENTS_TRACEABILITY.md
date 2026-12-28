@@ -24,9 +24,9 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | ID | Requirement | Phase(s) | Verification approach / note | Status | Evidence |
 |---|---|---|---|---|---|
 | FR-01 | Repository submission and validation | P4, P6, P9 | API validation + SSRF tests (P6); form UX (P9) | NOT STARTED | - |
-| FR-02 | Analysis job lifecycle | P4, P5, P9 | Job-state tests (P5); UI status (P9) [AM-02] | IN PROGRESS | P4: job, attempt and dispatch records. P5: lifecycle (claim, stages, retry, cancel, recovery, shutdown), status and cancel endpoints; manual smoke by the builder (TE-047), tests written, NOT RUN. No production handler until P6/P7; UI status is P9 P8: graph status kept apart from the job and core status; page shows it (TE-060). |
-| FR-03 | Repository intelligence overview | P7, P8, P9 | Overview backed by computed data only | NOT STARTED | - |
-| FR-04 | Repository structure exploration | P6, P9 | Inventory (P6); tree/detail UI (P9) [AM-01: excerpts only] | NOT STARTED | - |
+| FR-02 | Analysis job lifecycle | P4, P5, P9 | Job-state tests (P5); UI status (P9) [AM-02] | IN PROGRESS | P4: job, attempt and dispatch records. P5: lifecycle (claim, stages, retry, cancel, recovery, shutdown), status and cancel endpoints; manual smoke by the builder (TE-047), tests written, NOT RUN. No production handler until P6/P7; UI status is P9 P8: graph status kept apart from the job and core status; page shows it (TE-060). P9: job states, cancel and retry in the interface (TE-063) |
+| FR-03 | Repository intelligence overview | P7, P8, P9 | Overview backed by computed data only | IN PROGRESS | P9: overview of stored data; awaiting verification (TE-063) |
+| FR-04 | Repository structure exploration | P6, P9 | Inventory (P6); tree/detail UI (P9) [AM-01: excerpts only] | IN PROGRESS | P9: folder tree and file detail; awaiting verification (TE-063) |
 | FR-05 | Symbol intelligence | P7, P8, P10 | Fixtures with expected symbols | IN PROGRESS | P7 part: extraction, storage, read endpoints and file view (TE-054); graph and search later |
 | FR-06 | Dependency intelligence | P7, P8, P10, P11 | Edge fixtures; reverse deps; graph UI | IN PROGRESS | P7 part: extraction, storage, read endpoints and file view (TE-054); graph and search later P8: graph storage, neighbourhood and reverse-dependency API (TE-060); drawing in P10. |
 | FR-07 | Circular dependency detection | P11 | Known-cycle and non-cycle repos | NOT STARTED | - |
@@ -40,10 +40,10 @@ Original requirement text is unchanged (`spec/`). Where a decision applies, read
 | FR-15 | Authorization and resource ownership | P3, P4, every phase, P13 | Cross-user tests per resource | IN PROGRESS | P3 part USER-VERIFIED (TE-043). P4 part: analysis ownership and cross-user denial; tests written, NOT RUN by the builder (TE-045) |
 | FR-16 | Anonymous exploration | P3, P4, P6 | Policy undefined: SI-07 [AM-03: no anonymous analysis or preview, D-021] | DEFERRED (partial) | - |
 | FR-17 | Registered user capabilities | P3, P6, P9, P12 | Per-feature authz tests | NOT STARTED | - |
-| FR-18 | Saved analyses and analysis versions | P4, P8, P9 | Reopen does not re-run; comparison scope SI-09 [AM-02, AM-04] | IN PROGRESS | P4 part: runs are versioned and never overwritten; tests written, NOT RUN by the builder (TE-045) |
+| FR-18 | Saved analyses and analysis versions | P4, P8, P9 | Reopen does not re-run; comparison scope SI-09 [AM-02, AM-04] | IN PROGRESS | P4 part: runs are versioned and never overwritten; tests written, NOT RUN by the builder (TE-045) P9: saved results paged; reopening only reads; explicit re-analysis (TE-063) |
 | FR-19 | Quotas and abuse controls | P4, P5, P6, P12 | Concurrency tests; policy SI-07 [AM-03: 2 per rolling 24h default, configurable; accounting approved, D-022] | NOT STARTED | - |
 | FR-20 | User settings and integrations | P3, P6 | Installation status/revocation tests [AM-04, AM-05] | NOT STARTED | - |
-| FR-21 | Error, limitation and status communication | P1, P9, every phase | Error envelope; coverage/limitation display | IN PROGRESS | P1 part (error envelope, safe messages) VERIFIED in sandbox: TE-014, TE-015; limitation/coverage display still pending (P9) |
+| FR-21 | Error, limitation and status communication | P1, P9, every phase | Error envelope; coverage/limitation display | IN PROGRESS | P1 part (error envelope, safe messages) VERIFIED in sandbox: TE-014, TE-015; limitation/coverage display still pending (P9) P9: coverage, limits and failure views (TE-063) |
 
 ## Non-functional requirements
 

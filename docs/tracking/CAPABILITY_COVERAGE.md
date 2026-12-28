@@ -10,7 +10,7 @@ Implements the tracking the audit addendum asks for (`spec/06_Roadmap_Audit_Adde
 | AE-02 | Exclusions, processing coverage and failure reporting | P6, P7, P8 | IMPLEMENTED (P6, P7; P8: imports without an edge are counted on graph reads) | `test_analysis_job.py`, `test_api_graph.py`; TE-054, TE-060 |
 | AE-03 | Language detection and adapters (Python, JavaScript, TypeScript, Java, C++) | P7 | IMPLEMENTED | `LANGUAGE_SUPPORT.md`; `test_engine_extraction.py` |
 | AE-04 | AST parsing and shared intermediate representation (IR) | P7 | IMPLEMENTED | ADR-0018; `test_engine_extraction.py` |
-| AE-05 | Files, modules, symbols, classes, functions and methods | P7, P8 | IMPLEMENTED for P7 (stored, listed); views grow in P9 | `test_analysis_job.py` |
+| AE-05 | Files, modules, symbols, classes, functions and methods | P7, P8 | IMPLEMENTED (P7 storage; P9 file views) | `test_analysis_job.py` |
 | AE-06 | Imports and supported relationship extraction | P7 | IMPLEMENTED: imports, containment, declared bases; no calls | `test_engine_extraction.py` |
 | AE-07 | Dependency resolution and its limitations | P7, P8 | IMPLEMENTED for P7 (file level) | `test_engine_results.py`; TE-054 |
 | AE-08 | Dependency graph, traversal and reverse dependencies | P8, P10, P11 (SI-19) | IN PROGRESS: P8 bounded traversal and reverse dependencies through the API; drawing in P10 | `test_api_graph.py`; TE-060 |

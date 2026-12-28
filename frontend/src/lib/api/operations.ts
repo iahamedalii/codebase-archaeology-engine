@@ -6,6 +6,11 @@ import type {
   Coverage,
   FileExcerpt,
   FilePage,
+  Folder,
+  GraphNode,
+  GraphOverview,
+  RunPage,
+  TreePage,
   GitHubConnection,
   GitHubRepository,
   GraphStatus,
@@ -43,6 +48,8 @@ export const API_OPERATIONS = {
   cancelJob: "/jobs/{job_id}/cancel",
   getUsage: "/usage",
   listAnalysisFiles: "/analyses/{analysis_id}/files",
+  getAnalysisFile: "/analyses/{analysis_id}/files/{file_id}",
+  getAnalysisTree: "/analyses/{analysis_id}/tree",
   listAnalysisSymbols: "/analyses/{analysis_id}/symbols",
   getAnalysisSymbol: "/analyses/{analysis_id}/symbols/{symbol_id}",
   listAnalysisImports: "/analyses/{analysis_id}/imports",
@@ -339,10 +346,12 @@ function parseCoverage(data: unknown): Coverage | null {
 function parseAnalysis(data: unknown): Analysis {
   if (!isRecord(data)) throw invalid();
   const revision = data["revision"];
-  // Absent from an API that predates the graph, which a rolling deploy can briefly serve.
+  // The fields with defaults are absent from an older API, which a rolling deploy can briefly serve.
   const graphStatus = data["graph_status"] ?? "none";
   const graphError = data["graph_error_code"] ?? null;
   const availability = data["availability"] ?? null;
+  const visibility = data["visibility"] ?? "unknown";
+  const canRetry = data["can_retry"] ?? false;
   if (
     typeof data["id"] !== "string" ||
     typeof data["repository_source_id"] !== "string" ||
@@ -359,7 +368,9 @@ function parseAnalysis(data: unknown): Analysis {
     !isTextOrNull(data["repository"]) ||
     !oneOf(GRAPH_STATUSES, graphStatus) ||
     !isTextOrNull(graphError) ||
-    (availability !== null && !oneOf(AVAILABILITY, availability))
+    (availability !== null && !oneOf(AVAILABILITY, availability)) ||
+    !oneOf(["unknown", "public", "private"] as const, visibility) ||
+    typeof canRetry !== "boolean"
   ) {
     throw invalid();
   }
@@ -379,6 +390,8 @@ function parseAnalysis(data: unknown): Analysis {
     graph_status: graphStatus,
     graph_error_code: graphError,
     availability,
+    visibility,
+    can_retry: canRetry,
   };
 }
 
@@ -422,13 +435,21 @@ export async function submitAnalysis(
   return parseAccepted(data);
 }
 
+/** One page of the caller's runs, newest first. */
 export async function listAnalyses(
   accessToken: string,
+  cursor: string | null = null,
   options?: RequestOptions,
-): Promise<Analysis[]> {
-  const data = await apiRequest(API_OPERATIONS.listAnalyses, { ...options, accessToken });
+): Promise<RunPage> {
+  const query = cursor === null ? "" : `?cursor=${encodeURIComponent(cursor)}`;
+  const data = await apiRequest(`${API_OPERATIONS.listAnalyses}${query}`, {
+    ...options,
+    accessToken,
+  });
   if (!isRecord(data) || !Array.isArray(data["items"])) throw invalid();
-  return (data["items"] as unknown[]).map(parseAnalysis);
+  const next = data["next_cursor"] ?? null;
+  if (!isTextOrNull(next)) throw invalid();
+  return { items: (data["items"] as unknown[]).map(parseAnalysis), next_cursor: next };
 }
 
 export async function getAnalysis(
@@ -882,4 +903,86 @@ export async function listGitHubRepositories(
       size_kb: item["size_kb"],
     };
   });
+}
+
+function parseFolder(data: unknown): Folder {
+  if (
+    !isRecord(data) ||
+    typeof data["name"] !== "string" ||
+    typeof data["path"] !== "string" ||
+    !isNumber(data["files"]) ||
+    !isNumber(data["excluded"]) ||
+    !isNumber(data["failed"])
+  ) {
+    throw invalid();
+  }
+  const { name, path: folderPath, files, excluded, failed } = data;
+  return { name, path: folderPath, files, excluded, failed };
+}
+
+export async function getAnalysisTree(
+  accessToken: string,
+  analysisId: string,
+  at: { path: string; cursor: string | null },
+  options?: RequestOptions,
+): Promise<TreePage> {
+  // The directory is repository text: it goes in the query, encoded, never in the path.
+  const query = new URLSearchParams({ path: at.path });
+  if (at.cursor !== null) query.set("cursor", at.cursor);
+  const route = path(API_OPERATIONS.getAnalysisTree, { analysis_id: analysisId });
+  const data = await apiRequest(`${route}?${query.toString()}`, { ...options, accessToken });
+  if (
+    !isRecord(data) ||
+    typeof data["path"] !== "string" ||
+    !Array.isArray(data["folders"]) ||
+    !Array.isArray(data["files"]) ||
+    !isTextOrNull(data["next_cursor"])
+  ) {
+    throw invalid();
+  }
+  return {
+    path: data["path"],
+    folders: (data["folders"] as unknown[]).map(parseFolder),
+    files: (data["files"] as unknown[]).map(parseFile),
+    next_cursor: data["next_cursor"],
+  };
+}
+
+export async function getAnalysisFile(
+  accessToken: string,
+  analysisId: string,
+  fileId: string,
+  options?: RequestOptions,
+): Promise<InventoryFile> {
+  const route = path(API_OPERATIONS.getAnalysisFile, {
+    analysis_id: analysisId,
+    file_id: fileId,
+  });
+  return parseFile(await apiRequest(route, { ...options, accessToken }));
+}
+
+function parseNode(data: unknown): GraphNode {
+  if (
+    !isRecord(data) ||
+    typeof data["id"] !== "string" ||
+    (data["type"] !== "file" && data["type"] !== "symbol") ||
+    typeof data["path"] !== "string" ||
+    !(data["imports"] === null || isNumber(data["imports"]))
+  ) {
+    throw invalid();
+  }
+  return { id: data["id"], type: data["type"], path: data["path"], imports: data["imports"] };
+}
+
+/** The most connected files of a validated graph. */
+export async function getAnalysisGraph(
+  accessToken: string,
+  analysisId: string,
+  limit: number,
+  options?: RequestOptions,
+): Promise<GraphOverview> {
+  const route = path(API_OPERATIONS.getAnalysisGraph, { analysis_id: analysisId });
+  const data = await apiRequest(`${route}?limit=${limit}`, { ...options, accessToken });
+  if (!isRecord(data) || !Array.isArray(data["nodes"])) throw invalid();
+  return { nodes: (data["nodes"] as unknown[]).map(parseNode) };
 }

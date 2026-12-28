@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "GitHub Codebase Archaeology Engine API",
-    "version": "0.6.0",
-    "description": "Phase 8 contract: health, readiness, the shared error envelope, the caller's own account, analyses and their jobs, their files, symbols, imports, document excerpts and dependency graph, and usage. Bearer access token from Supabase Auth. Submitting an analysis (POST /analyses and /analyses/{id}/retry) answers 503 SUBMISSION_UNAVAILABLE unless the deployment turns it on (CAE_ANALYSIS_SUBMISSION_ENABLED); until a worker is hosted only local development does (D-060). Names, signatures, specifiers and excerpts in results are untrusted repository text. Browser access from another origin is governed by an exact-origin CORS allowlist (CAE_CORS_ALLOWED_ORIGINS, ADR-0011). CORS is not authentication. The graph is a second copy of a run's structure: reading it answers 503 GRAPH_UNAVAILABLE, with a reason, unless it is validated and present; every stored result stays readable without it (ADR-0019). Hand-maintained; the endpoint set is checked against the Flask URL map by backend/tests/test_openapi_contract.py."
+    "version": "0.7.0",
+    "description": "Phase 9 contract: health, readiness, the shared error envelope, the caller's own account, analyses and their jobs, their files, symbols, imports, document excerpts and dependency graph, and usage. Bearer access token from Supabase Auth. Submitting an analysis (POST /analyses and /analyses/{id}/retry) answers 503 SUBMISSION_UNAVAILABLE unless the deployment turns it on (CAE_ANALYSIS_SUBMISSION_ENABLED); until a worker is hosted only local development does (D-060). Names, signatures, specifiers and excerpts in results are untrusted repository text. Browser access from another origin is governed by an exact-origin CORS allowlist (CAE_CORS_ALLOWED_ORIGINS, ADR-0011). CORS is not authentication. The graph is a second copy of a run's structure: reading it answers 503 GRAPH_UNAVAILABLE, with a reason, unless it is validated and present; every stored result stays readable without it (ADR-0019). Hand-maintained; the endpoint set is checked against the Flask URL map by backend/tests/test_openapi_contract.py."
   },
   "servers": [
     {
@@ -266,6 +266,14 @@
               "default": 50,
               "maximum": 100
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor from the previous page."
           }
         ],
         "responses": {
@@ -1999,6 +2007,210 @@
           }
         }
       }
+    },
+    "/analyses/{analysis_id}/files/{file_id}": {
+      "get": {
+        "summary": "One inventory entry of an owned run.",
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One inventory entry of an owned run.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE, SERVICE_NOT_CONFIGURED or AUTH_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "getAnalysisFile"
+      }
+    },
+    "/analyses/{analysis_id}/tree": {
+      "get": {
+        "summary": "One directory of the inventory: folders with counts, then files.",
+        "parameters": [
+          {
+            "name": "analysis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Directory path; empty for the root."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor from the previous page."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            },
+            "description": "Entries per page, at most 200."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One directory of the inventory: folders with counts, then files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TreePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED or INVALID_TOKEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ACCOUNT_SUSPENDED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE, SERVICE_NOT_CONFIGURED or AUTH_UNAVAILABLE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "INVALID_REQUEST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "operationId": "getAnalysisTree"
+      }
     }
   },
   "components": {
@@ -2264,7 +2476,9 @@
           "coverage",
           "graph_status",
           "graph_error_code",
-          "availability"
+          "availability",
+          "visibility",
+          "can_retry"
         ],
         "properties": {
           "id": {
@@ -2382,13 +2596,27 @@
               null
             ],
             "description": "complete: results and graph. degraded: results without a validated graph. null until finished, and for a cancelled run."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "public",
+              "private"
+            ],
+            "description": "As GitHub reported it when the repository was last read."
+          },
+          "can_retry": {
+            "type": "boolean",
+            "description": "True when POST /analyses/{id}/retry would be accepted."
           }
         }
       },
       "AnalysisList": {
         "type": "object",
         "required": [
-          "items"
+          "items",
+          "next_cursor"
         ],
         "properties": {
           "items": {
@@ -2396,6 +2624,12 @@
             "items": {
               "$ref": "#/components/schemas/Analysis"
             }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3498,6 +3732,66 @@
           },
           "status_url": {
             "type": "string"
+          }
+        }
+      },
+      "Folder": {
+        "type": "object",
+        "required": [
+          "name",
+          "path",
+          "files",
+          "excluded",
+          "failed"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "files": {
+            "type": "integer",
+            "description": "Files at any depth below this folder."
+          },
+          "excluded": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          }
+        }
+      },
+      "TreePage": {
+        "type": "object",
+        "required": [
+          "path",
+          "folders",
+          "files",
+          "next_cursor"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Folder"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryFile"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       }

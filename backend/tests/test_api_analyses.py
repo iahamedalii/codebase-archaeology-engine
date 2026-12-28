@@ -272,7 +272,10 @@ def test_another_accounts_analyses_and_jobs_look_like_they_do_not_exist(
     ):
         response = getattr(client, method)(path, headers=stranger)
         assert response.status_code == 404 and _code(response) == "NOT_FOUND"
-    assert client.get("/api/v1/analyses", headers=stranger).get_json() == {"items": []}
+    assert client.get("/api/v1/analyses", headers=stranger).get_json() == {
+        "items": [],
+        "next_cursor": None,
+    }
     assert client.get("/api/v1/usage", headers=stranger).get_json()["entries"] == []
 
 
@@ -319,7 +322,10 @@ def test_an_analysis_that_is_still_active_cannot_be_deleted_and_a_finished_one_c
 
     assert done.status_code == 202 and "cleanup_id" in done.get_json()
     assert client.get(url, headers=caller).status_code == 404  # hidden at once
-    assert client.get("/api/v1/analyses", headers=caller).get_json() == {"items": []}
+    assert client.get("/api/v1/analyses", headers=caller).get_json() == {
+        "items": [],
+        "next_cursor": None,
+    }
 
 
 # --- retrying ------------------------------------------------------------------------------------
